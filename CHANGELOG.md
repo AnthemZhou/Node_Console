@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.2
+
+<!-- node-console-summary: {"zh":"搜索与资产缓存性能优化","en":"Faster search and asset caching"} -->
+
+### 中文
+
+- 加快连续输入和拼音搜索。节点列表未变时，重新打开搜索框可复用上次的搜索结果和拼音索引，收藏顺序仍按当前设置计算。
+- 大型资产库中，同一个 `.blend` 文件每次打开只检查一次。下次打开仍会检查文件是否可用，以及资产库的启用状态。
+- 减少保存收藏、快捷节点和偏好设置时的数据复制。移除快捷节点时一次保存节点列表、所属编辑器和排列顺序。
+- 保留现有搜索权重。对比 1.6.1，几何、材质和合成编辑器共 13,352 次完整搜索结果与排序检查全部一致。测试条件和限制见 PERFORMANCE.md。
+
+### English
+
+- Speed up typing and pinyin search. Reuse query results and the pinyin index when reopening an unchanged node list, while applying the current favorites.
+- Check each asset file once per open, even when many assets share a `.blend` file. Recheck file and library availability on the next open.
+- Copy less data when saving favorites, shortcuts and preferences. Removing a shortcut now saves its list, editor scope and order in one atomic write.
+- Keep existing search weights. All 13,352 full result and ordering comparisons against 1.6.1 matched across Geometry Nodes, Shader and Compositor. See PERFORMANCE.md for measurements and limits.
+
 ## 1.6.1
 
 <!-- node-console-summary: {"zh":"偏好设置六语言完善","en":"Preferences in six languages"} -->

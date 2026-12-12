@@ -10,7 +10,8 @@ import tempfile
 class JsonStore:
     """Keep one file snapshot; callers never receive mutable cached values."""
 
-    def __init__(self):
+    def __init__(self, *, indent=2):
+        self._indent = indent
         self.revision = 0
         self.clear()
 
@@ -100,7 +101,7 @@ class JsonStore:
         if self._error is not None:
             raise OSError(f"Cannot safely replace unreadable JSON: {path}") from self._error
         original_stamp = self._stamp
-        content = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
+        content = json.dumps(data, ensure_ascii=False, indent=self._indent, sort_keys=True)
         path.parent.mkdir(parents=True, exist_ok=True)
         pending = None
         try:

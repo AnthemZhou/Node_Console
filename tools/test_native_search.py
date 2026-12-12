@@ -25,6 +25,22 @@ class NativeSearchTests(unittest.TestCase):
         self.assertIsNotNone(search.score(('t', 'test'), item))
         self.assertIsNone(search.score(('test', 'test'), item))
 
+    def test_single_word_fast_path_matches_general_scorer(self):
+        # Reserve a separate category token to force the general scorer.
+        # It adds nine points without consuming any of the original words.
+        for text in ('Add ▸ Noise ▸ Noise Texture', 'Deprecated ▸ Join Geometry',
+                     'Geometry ▸ 实例化于点上', 'Texture ▸ 노이즈 텍스처', 'Texture ▸ ノイズ',
+                     'Entrada ▸ Cámara', 'Вектор ▸ Вращение', 'one-two / t_hree'):
+            item = search.Item(text)
+            reference = search.Item('§ ▸ ' + text)
+            queries = {'xoin', 'jg', 't', 'io', 'e', 'x', 'oth', 'nt', 'noi', 'jion', '设置'}
+            for word in item.words:
+                queries.update((word, word[:1], word[:2], word[-1:], word[1:], word[::-1]))
+            for query in queries - {''}:
+                expected = search.score(('§', query), reference)
+                self.assertEqual(search.score((query,), item),
+                                 None if expected is None else expected - 9, (text, query))
+
     def test_name_match_beats_category(self):
         category = search.Item('Noise \u25b8 Test', 100)
         leaf = search.Item('Other \u25b8 Noise', 0)

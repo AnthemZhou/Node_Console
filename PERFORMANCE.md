@@ -1,5 +1,46 @@
 # Node Console Performance
 
+## 1.6.2 Search and Asset Cache Performance
+
+Compared with the 1.6.1 ZIP on macOS arm64, Blender 5.3.0 (`02f0899d78e3`).
+Each cell is **1.6.1 → 1.6.2**, in milliseconds, median of five
+isolated runs per version, reversing the order between pairs. These are
+Geometry Nodes **Python timings**, not total Shift+A, IME or GPU latency.
+
+| Operation | 535 rows, no assets | 1,535 rows, including 1,000 assets |
+| --- | ---: | ---: |
+| Build index, no saved index | 223.51 → 219.08 | 268.32 → 185.71 |
+| First input (`s`) | 12.56 → 11.28 | 25.17 → 20.95 |
+| First full pinyin (`shili`) | 15.24 → 12.90 | 31.53 → 27.64 |
+| First reopen from disk | 11.47 → 11.68 | 97.97 → 34.56 |
+| Repeat `shili` after that reopen | 13.11 → 0.022 | 28.95 → 0.053 |
+| Warm reopen | 3.15 → 3.08 | 51.96 → 4.84 |
+| New query, result cache cleared | 1.93 → 0.99 | 5.06 → 2.12 |
+| Change and save favorites | 14.91 → 6.65 | 45.09 → 18.71 |
+| Reopen after save | 10.63 → 11.12 | 75.64 → 31.90 |
+
+Run `tools/benchmark_workspace.py` via `tools/run_isolated_blender.py` with
+an output JSON path, optionally followed by the baseline ZIP. The second
+scenario uses a fresh add-on module in the same process, 20 local placeholder
+files and 50 indexed names per file. It measures file checks, not scanning
+or appending real assets. Warm open uses 11 samples; new query uses the
+median of 11 English, Chinese and pinyin query medians (7 samples each,
+word-level caches warm); saving uses 5 different favorite sets.
+
+The largest gains come from checking each asset file once per open, keeping
+unchanged search data across opens, and avoiding full settings copies on
+small changes. Settings still use atomic file replacement; external changes
+invalidate the snapshot. The no-asset cold and reopen paths are essentially
+unchanged. Initial catalog parsing and menu discovery still cost time.
+
+`tools/benchmark_search_latency.py` compared full ordered result lists
+against 1.6.1 for 3,170 Geometry, 1,665 Shader and 1,841 Compositor queries
+with and without favorites (13,352 matches). This checks for regressions
+against the previous add-on, not universal parity with native Blender.
+Six-language tests on 5.3.0 passed 27,720 search checks and 7,188 creations.
+Cache, user-data and version-gating tests also ran in isolated Blender
+5.2.2 LTS and 5.1.2 profiles. No Windows/Linux hardware timing is claimed.
+
 ## 1.6.0 Blender 5.3 Compatibility
 
 Tested on macOS arm64 in private factory profiles, without loading or saving

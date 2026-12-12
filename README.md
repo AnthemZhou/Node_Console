@@ -3,15 +3,15 @@
 <img width="1920" height="600" alt="节点控制台 02" src="https://github.com/user-attachments/assets/c0468802-5677-4372-92f9-28a31d0f6dd7" />
 
 ![Blender](https://img.shields.io/badge/Blender-5.1.2%20%7C%205.2.2%20LTS%20%7C%205.3.0-f5792a?logo=blender&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.6.1-blue)
+![Version](https://img.shields.io/badge/version-1.6.2-blue)
 ![Category](https://img.shields.io/badge/category-Node%20Editor-555)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
 作者：Anthem  
-版本：1.6.1
+版本：1.6.2
 
-[下载 / Download](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.1) · [版本记录 / Releases](https://github.com/AnthemZhou/Node_Console/releases) · [Issues](https://github.com/AnthemZhou/Node_Console/issues)
+[下载 / Download](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.2) · [版本记录 / Releases](https://github.com/AnthemZhou/Node_Console/releases) · [Issues](https://github.com/AnthemZhou/Node_Console/issues)
 
 ## Languages / 语言
 
@@ -32,7 +32,7 @@ Node Console replaces `Shift + A` in Blender's Geometry, Shader and Compositor n
 
 ### Install
 
-1. Download [Node_Console_1.6.1.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.6.1/Node_Console_1.6.1.zip), not GitHub's automatically generated Source code archives.
+1. Download [Node_Console_1.6.2.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.6.2/Node_Console_1.6.2.zip), not GitHub's automatically generated Source code archives.
 2. Open Blender's `Edit > Preferences > Add-ons` and choose installation from disk.
 3. Select the ZIP and enable `Node Console`.
 
@@ -107,7 +107,7 @@ Node Console は Blender のノード検索アドオンです。ジオメトリ�
 
 ### インストールと言語設定
 
-1. [リリースページ](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.1)から `Node_Console_1.6.1.zip` をダウンロードし、Blender の環境設定からインストールして有効にします。Source code ZIP は使いません。
+1. [リリースページ](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.2)から `Node_Console_1.6.2.zip` をダウンロードし、Blender の環境設定からインストールして有効にします。Source code ZIP は使いません。
 2. `Node Language` を `日本語` にします。`Search Result Display` で英語のみ、日本語のみ、または両方の表示順を選べます。英語だけで検索・表示したい場合は `Node Language` を `English` にします。
 
 ### 検索と操作
@@ -139,7 +139,7 @@ Node Console은 Blender의 지오메트리, 셰이더, 컴포지터 노드 편�
 
 ### 설치와 언어 설정
 
-1. [릴리스 페이지](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.1)에서 `Node_Console_1.6.1.zip`을 받아 Blender 환경설정에서 설치하고 활성화합니다. Source code ZIP은 사용하지 않습니다.
+1. [릴리스 페이지](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.2)에서 `Node_Console_1.6.2.zip`을 받아 Blender 환경설정에서 설치하고 활성화합니다. Source code ZIP은 사용하지 않습니다.
 2. `Node Language`를 `한국어`로 선택합니다. `Search Result Display`에서 영어만, 한국어만 또는 두 언어의 표시 순서를 선택할 수 있습니다. 영어로만 검색하고 표시하려면 `Node Language`를 `English`로 선택합니다.
 
 ### 검색과 조작
@@ -171,7 +171,7 @@ Node Console помогает искать и добавлять узлы в р�
 
 ### Установка и язык
 
-1. Скачайте `Node_Console_1.6.1.zip` со [страницы релиза](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.1), установите через настройки Blender и включите Node Console. Не используйте архив Source code.
+1. Скачайте `Node_Console_1.6.2.zip` со [страницы релиза](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.2), установите через настройки Blender и включите Node Console. Не используйте архив Source code.
 2. В `Node Language` выберите `Русский`. Параметр `Search Result Display` задаёт английские, русские или двуязычные названия и их порядок. Для поиска только на английском выберите `English` в `Node Language`.
 
 ### Поиск и работа с узлами
@@ -203,7 +203,7 @@ Node Console facilita la búsqueda y creación de nodos en los editores de geome
 
 ### Instalación e idioma
 
-1. Descarga `Node_Console_1.6.1.zip` desde la [página de la versión](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.1), instálalo desde las preferencias de Blender y activa Node Console. No uses los archivos Source code.
+1. Descarga `Node_Console_1.6.2.zip` desde la [página de la versión](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.6.2), instálalo desde las preferencias de Blender y activa Node Console. No uses los archivos Source code.
 2. Selecciona `Español` en `Node Language`. `Search Result Display` permite mostrar inglés, español o ambos idiomas en el orden que prefieras. Para buscar solo en inglés, selecciona `English` en `Node Language`.
 
 ### Búsqueda y uso
@@ -244,7 +244,7 @@ Node Console 是一个 Blender 节点搜索增强插件。在几何、材质和�
 
 ### 安装
 
-1. 下载 [Node_Console_1.6.1.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.6.1/Node_Console_1.6.1.zip)，不要使用 GitHub 自动生成的 Source code 压缩包。
+1. 下载 [Node_Console_1.6.2.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.6.2/Node_Console_1.6.2.zip)，不要使用 GitHub 自动生成的 Source code 压缩包。
 2. 打开 Blender 的 `编辑 > 偏好设置 > 插件`，选择从磁盘安装。
 3. 选择 ZIP 文件并启用 `Node Console`。
 

@@ -31,13 +31,13 @@ from . import native_search, node_menu_search, search_language, pinyin_search
 from . import ui_translations
 
 
-ADDON_VERSION = "1.6.1"
+ADDON_VERSION = "1.6.2"
 
 
 bl_info = {
     "name": "Node Console",
     "author": "Anthem",
-    "version": (1, 6, 1),
+    "version": (1, 6, 2),
     "blender": (5, 1, 2),
     "location": "Node Editor > Shift A",
     "description": "Language-independent custom node launcher with favorite boosting.",
@@ -72,7 +72,7 @@ OTHER_RELEASES = "OTHER_VERSIONS"
 RELEASES_PAGE_URL = "https://github.com/AnthemZhou/Node_Console/releases"
 GPU_UNIFORM_SHADER = None
 TEXT_WIDTH_CACHE: dict[tuple[str, int], float] = {}
-SETTINGS_STORE = json_store.JsonStore()
+SETTINGS_STORE = json_store.JsonStore(indent=None)
 SNIPPETS_STORE = json_store.JsonStore()
 SNIPPET_SEARCH_CACHE = {}
 
@@ -415,14 +415,25 @@ class NodeSearchEntry:
         if cached is not None:
             return cached
         paths = self.menu_paths
+        # Many asset names are identical across languages. Use the same
+        # prepared item only if the complete menu paths also match.
+        if language == 1 and 0 in self._native_item_cache and (
+                all(row[0] == row[1] for row in paths) if paths else self.english == self.chinese):
+            items = self._native_item_cache[0]
+            self._native_item_cache[1] = items
+            return items
         if not paths:
             separator = " " + native_search.ARROW + " "
             english = separator.join((self.category, self.english)).replace(" > ", separator)
-            chinese = separator.join((self.category, self.chinese)).replace(" > ", separator)
+            chinese = (english if self.english == self.chinese else
+                       separator.join((self.category, self.chinese)).replace(" > ", separator))
             paths = ((english, chinese, 0.0),)
-        columns = (0, 1) if language == 2 else (language,)
-        names = dict.fromkeys((row[column], row[2])
-                             for row in paths for column in columns)
+        if len(paths) == 1 and language != 2:
+            names = ((paths[0][language], paths[0][2]),)
+        else:
+            columns = (0, 1) if language == 2 else (language,)
+            names = dict.fromkeys((row[column], row[2])
+                                  for row in paths for column in columns)
         items = tuple(native_search.Item(node_registry.search_key(text, self.language), weight,
                                         data=self, source_text=text) for text, weight in names)
         self._native_item_cache[language] = items
@@ -438,16 +449,24 @@ class NodeSearchEntry:
 
     @cached_property
     def _extension_data(self):
-        chinese_parts = [_normalize(part) for part in self.chinese.split(" > ") if part.strip()]
+        english = _normalize(self.english)
+        chinese = english if self.chinese == self.english else _normalize(self.chinese)
         aliases = tuple(_normalize(alias) for alias in self.aliases)
-        parts = [[_normalize(part) for part in text.split(" > ") if part.strip()]
-                 for text in (self.english, self.chinese)]
-        leaves = tuple(part[-1].replace(" ", "") for part in parts if part)
-        profiles = ([_pinyin_profile_for_parts([alias]) for alias in self.aliases]
-                    + _alternate_pinyin_profiles(" ".join(chinese_parts[-1:]))
-                    + _alternate_pinyin_profiles(" ".join(chinese_parts[:-1]))) if self.language == "zh_HANS" else []
-        return (_normalize(self.english), _normalize(self.chinese), aliases,
-                leaves + tuple(alias.replace(" ", "") for alias in aliases), profiles)
+        leaves = []
+        for text, normalized in ((self.english, english), (self.chinese, chinese)):
+            if " > " in text:
+                parts = [part for part in text.split(" > ") if part.strip()]
+                normalized = _normalize(parts[-1]) if parts else ""
+            leaves.append(normalized.replace(" ", ""))
+        leaves.extend(alias.replace(" ", "") for alias in aliases)
+        profiles = []
+        if self.language == "zh_HANS":
+            profiles.extend(_pinyin_profile(alias) for alias in self.aliases)
+            if not self.chinese.isascii():
+                parts = [_normalize(part) for part in self.chinese.split(" > ") if part.strip()]
+                profiles.extend(_alternate_pinyin_profiles(" ".join(parts[-1:])))
+                profiles.extend(_alternate_pinyin_profiles(" ".join(parts[:-1])))
+        return english, chinese, aliases, tuple(leaves), profiles
 
     def __post_init__(self):
         if self.language != "zh_HANS" or self.leaf_pinyin_compact or self.root_pinyin_compact:
@@ -477,6 +496,8 @@ def _clear_search_caches():
     SNIPPET_SEARCH_CACHE.clear()
     SEARCH_INDEX_ENTRY_CACHE.clear()
     SEARCH_INDEX_MEMORY_KEYS.clear()
+    _asset_snapshot.cache_clear()
+    _asset_digest.cache_clear()
     NODE_CLASS_CACHE = None
     SEARCH_QUERY_ENTRIES = ()
     SEARCH_QUERY_ITEMS = None
@@ -1344,6 +1365,16 @@ def _write_settings(data: dict):
     return True
 
 
+def _update_settings(changes: dict) -> bool:
+    # Merge only changed fields, without deep-copying all editor indexes.
+    try:
+        SETTINGS_STORE.update(_settings_path(), changes)
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"Node Console: could not save settings: {exc}")
+        return False
+    return True
+
+
 def _load_snippet_store() -> dict:
     data = SNIPPETS_STORE.read(_snippets_path())
     snippets = data.get("snippets", [])
@@ -1380,8 +1411,7 @@ def _save_preference_settings():
     if not prefs:
         return
 
-    data = _load_settings()
-    data.update(
+    _update_settings(
         {
             "display_mode": prefs.display_mode,
             "search_language": prefs.search_language,
@@ -1406,7 +1436,6 @@ def _save_preference_settings():
             "settings_version": 2,
         }
     )
-    _write_settings(data)
 
 
 def _load_preferences_from_settings():
@@ -1415,11 +1444,13 @@ def _load_preferences_from_settings():
     if not prefs:
         return
 
-    data = _load_settings()
+    data = SETTINGS_STORE.read(_settings_path(), project=lambda raw: {
+        key: value for key, value in raw.items() if key not in {"asset_index", "search_index_cache"}
+    })
     if data.get("settings_version", 1) < 2 and isinstance(data.get("ui_scale"), (int, float)):
         data["ui_scale"] = max(0.5, min(2.0, float(data["ui_scale"]) / 1.7))
         data["settings_version"] = 2
-        _write_settings(data)
+        _update_settings({"ui_scale": data["ui_scale"], "settings_version": 2})
     if "category_color_mode" not in data and "show_category_color_tags" in data:
         data["category_color_mode"] = "BLOCK" if data.get("show_category_color_tags") else "OFF"
     PREFERENCES_LOADING = True
@@ -1478,9 +1509,7 @@ def _load_string_list(name: str) -> list[str]:
 
 
 def _save_string_list(name: str, values: list[str]):
-    data = _load_settings()
-    data[name] = values
-    _write_settings(data)
+    _update_settings({name: values})
 
 
 def _load_favorites() -> set[str]:
@@ -1536,17 +1565,6 @@ def _load_identifier_tree_meta(name: str) -> dict[str, set[str]]:
         if trees:
             result[key] = trees
     return result
-
-
-def _save_identifier_tree_meta(name: str, values: dict[str, set[str] | list[str] | tuple[str, ...]]):
-    data = _load_settings()
-    valid_trees = _valid_node_tree_ids()
-    data[name] = {
-        key: sorted({tree_id for tree_id in value if tree_id in valid_trees})
-        for key, value in values.items()
-        if isinstance(key, str) and isinstance(value, (set, list, tuple)) and {tree_id for tree_id in value if tree_id in valid_trees}
-    }
-    _write_settings(data)
 
 
 def _infer_identifier_tree(identifier: str) -> str:
@@ -1610,8 +1628,7 @@ def _load_shortcuts_for_tree(tree_id: str) -> list[str]:
     return ordered + [item for item in available if item not in ordered]
 
 
-def _load_asset_index() -> list[dict]:
-    raw = _settings_value("asset_index", [])
+def _decode_asset_index(raw) -> list[dict]:
     if not isinstance(raw, list):
         return []
 
@@ -1652,10 +1669,19 @@ def _load_asset_index() -> list[dict]:
     return entries
 
 
+@lru_cache(maxsize=1)
+def _asset_snapshot(revision):
+    # Internal, read-only projection. The revision also changes on external
+    # edits, path changes, and failed reads; never expose the cached dicts.
+    return SETTINGS_STORE.derive(_settings_path(), "asset_index", _decode_asset_index)
+
+
+def _load_asset_index() -> list[dict]:
+    return [item.copy() for item in _asset_snapshot(SETTINGS_STORE.refresh(_settings_path()))]
+
+
 def _save_asset_index(entries: list[dict]):
-    data = _load_settings()
-    data["asset_index"] = entries
-    _write_settings(data)
+    _update_settings({"asset_index": entries})
 
 
 def _node_tree_id(context) -> str:
@@ -2229,12 +2255,19 @@ def _insert_snippet(context, entry: NodeSearchEntry):
     return created_nodes[0] if created_nodes else None
 
 
-def _asset_index_signature() -> str:
+@lru_cache(maxsize=1)
+def _asset_digest(revision, roots):
+    payload = json.dumps((_asset_snapshot(revision), roots), ensure_ascii=False, sort_keys=True)
+    return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:12]
+
+
+def _asset_index_signature(roots=None) -> str:
     prefs = _preferences()
     if prefs and not prefs.scan_asset_libraries:
         return "assets-disabled"
-    payload = json.dumps((_load_asset_index(), _asset_library_roots()), ensure_ascii=False, sort_keys=True)
-    return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:12]
+    if roots is None:
+        roots = _asset_library_roots()
+    return _asset_digest(SETTINGS_STORE.refresh(_settings_path()), roots)
 
 
 def _addon_version_string() -> str:
@@ -2248,12 +2281,12 @@ def _addon_version_string() -> str:
     return "0.0.0"
 
 
-def _search_index_cache_key(context, runtime=None) -> str:
+def _search_index_cache_key(context, runtime=None, asset_roots=None) -> str:
     blender = ".".join(str(part) for part in bpy.app.version)
     tree = getattr(context.space_data, "edit_tree", None)
     capabilities = hashlib.sha256(repr(runtime if runtime is not None else node_registry.runtime_signature(tree)).encode()).hexdigest()[:16] if tree else ""
     menu_context = hashlib.sha256(repr(node_menu_search.context_signature(context)).encode()).hexdigest()[:16]
-    return f"{_addon_version_string()}:{node_registry.INDEX_SCHEMA}:{blender}:{_search_language()}:{_node_tree_id(context)}:{capabilities}:{menu_context}:{_asset_index_signature()}"
+    return f"{_addon_version_string()}:{node_registry.INDEX_SCHEMA}:{blender}:{_search_language()}:{_node_tree_id(context)}:{capabilities}:{menu_context}:{_asset_index_signature(asset_roots)}"
 
 
 def _entry_to_cache(entry: NodeSearchEntry) -> dict:
@@ -2289,10 +2322,13 @@ def _entry_from_cache(item: dict) -> NodeSearchEntry | None:
         english = str(item["english"])
         chinese = str(item.get("chinese") or english)
         node_type = str(item.get("node_type", ""))
-        language = str(item.get("language", _search_language()))
+        language = str(item["language"] if "language" in item else _search_language())
         if node_type == "NodeFrame" and english == "Frame" and language == "zh_HANS":
             chinese = "框"
-        settings = tuple(tuple(pair) for pair in deepcopy(item.get("settings", [])))
+        raw_settings = item.get("settings", ())
+        if not isinstance(raw_settings, (list, tuple)):
+            return None
+        settings = tuple(tuple(pair) for pair in deepcopy(raw_settings)) if raw_settings else ()
         aliases = tuple(item.get("aliases", ()))
         leaf_boundaries = tuple(item.get("leaf_pinyin_boundaries", ()))
         root_boundaries = tuple(item.get("root_pinyin_boundaries", ()))
@@ -2348,6 +2384,11 @@ def _load_search_index_cache(context, cache_key=None) -> list[NodeSearchEntry] |
 
     entries = SETTINGS_STORE.derive(_settings_path(), ("search_index_cache", cache_key), decode)
     if entries:
+        # Decode once per revision. Keep the previously prepared match data
+        # after an unrelated settings write, but only for identical entries.
+        for index, (previous, entry) in enumerate(zip(SEARCH_QUERY_ENTRIES, entries)):
+            if previous == entry:
+                entries[index] = previous
         if len(SEARCH_INDEX_ENTRY_CACHE) >= 12:
             SEARCH_INDEX_ENTRY_CACHE.pop(next(iter(SEARCH_INDEX_ENTRY_CACHE)))
         SEARCH_INDEX_ENTRY_CACHE[memory_key] = tuple(entries)
@@ -2401,8 +2442,7 @@ def _save_search_index_cache(context, entries: list[NodeSearchEntry], cache_key=
 
 
 def _save_favorites(favorites: set[str], favorite_meta: dict[str, str] | None = None, favorite_tree_meta: dict[str, set[str]] | None = None):
-    data = _load_settings()
-    data["favorites"] = sorted(favorites)
+    data = {"favorites": sorted(favorites)}
     if favorite_meta is not None:
         data["favorite_meta"] = {key: favorite_meta[key] for key in sorted(favorite_meta)}
     if favorite_tree_meta is not None:
@@ -2411,7 +2451,7 @@ def _save_favorites(favorites: set[str], favorite_meta: dict[str, str] | None = 
             for key in sorted(favorite_tree_meta)
             if favorite_tree_meta[key]
         }
-    _write_settings(data)
+    return _update_settings(data)
 
 
 def _save_shortcuts(shortcuts: list[str]):
@@ -2432,40 +2472,32 @@ def _add_shortcut(identifier: str, tree_id: str = "", label: str | None = None):
         labels = _load_favorite_meta()
         labels[identifier] = label
         changes["favorite_meta"] = labels
-    try:
-        # Save the list, editor scope and label together; leave large indexes shared.
-        SETTINGS_STORE.update(_settings_path(), changes)
-    except (OSError, ValueError, TypeError) as exc:
-        print(f"Node Console: could not save shortcut: {exc}")
-        return False
-    return True
+    return _update_settings(changes)
 
 
 def _remove_shortcut(identifier: str, tree_id: str = ""):
     tree_meta = _load_identifier_tree_meta("shortcut_tree_meta")
-    if tree_id and identifier in _load_shortcuts():
+    shortcuts = _load_shortcuts()
+    if tree_id and identifier in shortcuts:
         trees = set(tree_meta.get(identifier) or _available_trees_for_identifier(identifier, tree_id))
         trees.discard(tree_id)
         if trees:
             tree_meta[identifier] = trees
         else:
             tree_meta.pop(identifier, None)
-            _save_shortcuts([item for item in _load_shortcuts() if item != identifier])
+            shortcuts = [item for item in shortcuts if item != identifier]
     else:
-        _save_shortcuts([item for item in _load_shortcuts() if item != identifier])
+        shortcuts = [item for item in shortcuts if item != identifier]
         tree_meta.pop(identifier, None)
-    _save_identifier_tree_meta("shortcut_tree_meta", tree_meta)
-    data = _load_settings()
-    orders = data.get("shortcut_order_by_tree", {})
+    changes = {"shortcuts": shortcuts,
+               "shortcut_tree_meta": {key: sorted(value) for key, value in tree_meta.items()}}
+    orders = _settings_value("shortcut_order_by_tree", {})
     if isinstance(orders, dict):
-        changed = False
         for key, order in orders.items():
             if (not tree_id or key == tree_id) and isinstance(order, list) and identifier in order:
                 orders[key] = [item for item in order if item != identifier]
-                changed = True
-        if changed:
-            data["shortcut_order_by_tree"] = orders
-            _write_settings(data)
+                changes["shortcut_order_by_tree"] = orders
+    return _update_settings(changes)
 
 
 def _save_shortcut_order_for_tree(tree_id: str, identifiers: list[str]):
@@ -2478,12 +2510,10 @@ def _save_shortcut_order_for_tree(tree_id: str, identifiers: list[str]):
     updated = [next(reordered) if item in ordered else item for item in current]
     if updated == current:
         return
-    data = _load_settings()
-    orders = data.get("shortcut_order_by_tree", {})
+    orders = _settings_value("shortcut_order_by_tree", {})
     orders = dict(orders) if isinstance(orders, dict) else {}
     orders[tree_id] = updated
-    data["shortcut_order_by_tree"] = orders
-    _write_settings(data)
+    _update_settings({"shortcut_order_by_tree": orders})
 
 
 def _move_shortcut(identifier: str, delta: int, tree_id: str = ""):
@@ -3015,13 +3045,11 @@ def _pinyin_match_level(query: str, compact: str, boundaries: tuple[int, ...], i
     if len(compact_query) >= 3 and compact.startswith(compact_query) and len(compact_query) in boundaries:
         return 4
     if len(compact_query) >= 4:
-        starts = (0,) + tuple(boundaries[:-1])
-        for start in starts:
-            end = start + len(compact_query)
-            if end > len(compact):
-                continue
-            if compact.startswith(compact_query, start) and end in boundaries:
+        start = compact.find(compact_query)
+        while start >= 0:
+            if (not start or start in boundaries[:-1]) and start + len(compact_query) in boundaries:
                 return 3
+            start = compact.find(compact_query, start + 1)
     if len(compact_query) >= 4 and compact.startswith(compact_query) and not _is_complete_pinyin_sequence(compact_query):
         return 3
     if len(compact_query) >= 2 and compact.startswith(compact_query):
@@ -3031,6 +3059,7 @@ def _pinyin_match_level(query: str, compact: str, boundaries: tuple[int, ...], i
     return 0
 
 
+@lru_cache(maxsize=1)
 def _pinyin_syllable_set() -> set[str]:
     return {value for value in PINYIN_CHAR_TABLE.values() if value} | {value for _start, value in PINYIN_GBK_RANGES if value}
 
@@ -3747,16 +3776,28 @@ def _refresh_asset_index() -> int:
     return len(entries)
 
 
-def _iter_asset_node_groups():
+def _asset_file_checker(roots):
+    # The cache lives only for one open. A single .blend may contribute
+    # hundreds of rows; its availability can change before the next open.
+    @lru_cache(maxsize=None)
+    def available(path):
+        file = Path(path)
+        return file.is_file() and (not roots or _asset_library_path_available(file.resolve(), roots))
+    return available
+
+
+def _iter_asset_node_groups(available=None, tree_id=None):
     prefs = _preferences()
     if prefs and not prefs.scan_asset_libraries:
         return
 
-    roots = _asset_library_roots()
+    if available is None:
+        available = _asset_file_checker(_asset_library_roots())
     for item in _load_asset_index():
-        path = Path(item["path"])
-        if not roots or _asset_library_path_available(path.resolve(), roots):
-            yield path, item
+        if tree_id and item.get("tree_type") and item["tree_type"] != tree_id:
+            continue
+        if available(item["path"]):
+            yield Path(item["path"]), item
 
 
 def _make_english_search_text(english: str, node_type: str = "") -> str:
@@ -3793,8 +3834,9 @@ def _rebuild_search_entries(context):
     tree = getattr(context.space_data, "edit_tree", None)
     runtime = node_registry.runtime_signature(tree) if tree else None
     capabilities = node_registry.inventory(tree, runtime) if tree else {}
-    cache_key = _search_index_cache_key(context, runtime)
     asset_roots = _asset_library_roots()
+    cache_key = _search_index_cache_key(context, runtime, asset_roots)
+    file_available = _asset_file_checker(asset_roots)
 
     language = _search_language()
     seen_keys = set()
@@ -3811,14 +3853,14 @@ def _rebuild_search_entries(context):
                 menu_details["excluded_types"] = set()
 
     def add_entry(entry: NodeSearchEntry, prepared=False):
-        if not _entry_available_in_current_blender(context, entry, capabilities):
+        if entry.kind == "ASSET" and entry.asset_path:
+            if not file_available(entry.asset_path):
+                return
+        elif not _entry_available_in_current_blender(context, entry, capabilities):
             return
         if _is_redundant_mix_color_entry(entry):
             return
         if entry.kind == "ASSET":
-            if (asset_roots and entry.asset_path
-                    and not _asset_library_path_available(Path(entry.asset_path).resolve(), asset_roots)):
-                return
             aliases = node_registry.search_aliases(entry.english, language)
             if aliases != entry.aliases:
                 entry = replace(entry, aliases=aliases)
@@ -3866,6 +3908,12 @@ def _rebuild_search_entries(context):
                 key = node_menu_search.semantic_key(entry.node_type, entry.settings)
             entry = replace(entry, menu_paths=menu_paths.get(key, ()),
                             native_hidden=entry.node_type in menu_details.get("excluded_types", ()))
+        # Live groups are recreated on every open, unlike disk-backed rows.
+        index = len(NODE_SEARCH_ENTRIES)
+        if not prepared and index < len(SEARCH_QUERY_ENTRIES):
+            previous = SEARCH_QUERY_ENTRIES[index]
+            if previous is not entry and previous == entry:
+                entry = previous
         NODE_SEARCH_ENTRIES.append(entry)
         NODE_ENTRY_BY_ID[entry.identifier] = entry
 
@@ -3919,16 +3967,13 @@ def _rebuild_search_entries(context):
                 )
             )
 
-    def add_asset_library_entries(cacheable_entries: list[NodeSearchEntry] | None = None):
+    def add_asset_library_entries():
         space = context.space_data
         edit_tree = getattr(space, "edit_tree", None)
         if not edit_tree:
             return
 
-        for blend_path, asset_item in _iter_asset_node_groups():
-            tree_type = asset_item.get("tree_type", "")
-            if tree_type and tree_type != edit_tree.bl_idname:
-                continue
+        for blend_path, asset_item in _iter_asset_node_groups(file_available, edit_tree.bl_idname):
             asset_name = asset_item["name"]
             if _is_hidden_asset_name(asset_name):
                 continue
@@ -3957,8 +4002,6 @@ def _rebuild_search_entries(context):
                 asset_color_tag=asset_item.get("color_tag", ""),
                 menu_paths=paths,
             )
-            if cacheable_entries is not None:
-                cacheable_entries.append(entry)
             add_entry(entry)
 
     def add_zone_entries():
@@ -4007,12 +4050,6 @@ def _rebuild_search_entries(context):
                 )
             )
 
-    cacheable_entries: list[NodeSearchEntry] = []
-
-    def add_cacheable_entry(entry: NodeSearchEntry):
-        cacheable_entries.append(entry)
-        add_entry(entry)
-
     def add_builtin_entry(node_type: str, category: str = "Node", variant_label: str = "", settings=(), trusted_menu=False, variant_chinese: str = ""):
         key = (node_type, tuple(settings))
         if key in seen_keys:
@@ -4041,7 +4078,7 @@ def _rebuild_search_entries(context):
             chinese = base_chinese
         label = _entry_label(english, chinese)
         description = bl_rna.description if bl_rna and bl_rna.description else english
-        add_cacheable_entry(
+        add_entry(
             NodeSearchEntry(
                 identifier=_safe_identifier("N", node_type, english, repr(settings)),
                 category=category,
@@ -4079,8 +4116,6 @@ def _rebuild_search_entries(context):
                 node_type=node_type,
             )
             add_entry(entry)
-            if cached_entries is None:
-                cacheable_entries.append(entry)
 
     cached_entries = _load_search_index_cache(context, cache_key)
     if cached_entries is not None and not capabilities.keys() <= {
@@ -4131,7 +4166,7 @@ def _rebuild_search_entries(context):
                 kind="ACTION", node_type=operator, asset_color_tag=capabilities.get("NodeCombineBundle", {}).get("color_tag", "NONE")))
 
     add_zone_entries()
-    add_asset_library_entries(cacheable_entries)
+    add_asset_library_entries()
     _save_search_index_cache(context, list(NODE_SEARCH_ENTRIES), cache_key)
     add_local_groups()
 
@@ -4147,10 +4182,13 @@ def _extension_match(entry: NodeSearchEntry, query: str, match=None) -> int:
     else:
         # Only transliteration is needed here, not the retired ranker's category,
         # whole-word, path and ordered-character tests for every candidate.
-        level = max(_pinyin_match_level(compact, entry.leaf_pinyin_compact,
-                                       entry.leaf_pinyin_boundaries, entry.leaf_pinyin_initials),
-                    _pinyin_match_level(compact, entry.root_pinyin_compact,
-                                       entry.root_pinyin_boundaries, entry.root_pinyin_initials))
+        level = 0
+        if entry.leaf_pinyin_compact:
+            level = _pinyin_match_level(compact, entry.leaf_pinyin_compact,
+                                        entry.leaf_pinyin_boundaries, entry.leaf_pinyin_initials)
+        if entry.root_pinyin_compact:
+            level = max(level, _pinyin_match_level(compact, entry.root_pinyin_compact,
+                                                   entry.root_pinyin_boundaries, entry.root_pinyin_initials))
         for value, boundaries, initials, _text in profiles:
             level = max(level, _pinyin_match_level(compact, value, boundaries, initials))
     for normalized in aliases:
@@ -4291,6 +4329,8 @@ def _search_entries(query: str, favorites: set[str]) -> list[NodeSearchEntry]:
     cached = SEARCH_QUERY_CACHE.get(query)
     if cached is not None:
         ordered, strong_ids = cached
+        if not favorites:
+            return list(ordered)
         return sorted(ordered, key=lambda entry: not (
             entry.identifier in favorites and entry.identifier in strong_ids))
     extensions, weak_extensions = [], []
@@ -4360,7 +4400,8 @@ def _search_entries(query: str, favorites: set[str]) -> list[NodeSearchEntry]:
     if len(SEARCH_QUERY_CACHE) >= 32:
         SEARCH_QUERY_CACHE.pop(next(iter(SEARCH_QUERY_CACHE)))
     SEARCH_QUERY_CACHE[query] = (tuple(result), frozenset(strong_ids))
-    result.sort(key=lambda entry: not (entry.identifier in favorites and entry.identifier in strong_ids))
+    if favorites:
+        result.sort(key=lambda entry: not (entry.identifier in favorites and entry.identifier in strong_ids))
     return result
 
 
@@ -5139,9 +5180,7 @@ class ENS_AddNodeByEnglishSearch(Operator):
         if prefs:
             prefs.console_width = value
         else:
-            data = _load_settings()
-            data["console_width"] = value
-            _write_settings(data)
+            _update_settings({"console_width": value})
         if context.area:
             context.area.tag_redraw()
 
@@ -6737,7 +6776,8 @@ class ENS_AddonPreferences(AddonPreferences):
         asset_left = asset_top.box().row(align=True)
         asset_left.prop(self, "scan_asset_libraries", text=_ui_text("Show Cached Asset Nodes"))
         asset_right = asset_top.box().split(factor=0.56, align=True)
-        asset_right.label(text=f"{_ui_text('Cached Assets')}: {len(_load_asset_index())}")
+        asset_count = len(_asset_snapshot(SETTINGS_STORE.refresh(_settings_path())))
+        asset_right.label(text=f"{_ui_text('Cached Assets')}: {asset_count}")
         refresh_controls = asset_right.row(align=True)
         refresh_controls.operator(NODECONSOLE_OT_RefreshAssetIndex.bl_idname, text=_ui_text("Refresh Asset Index"))
         refresh_controls.operator(NODECONSOLE_OT_RefreshAssetIndex.bl_idname, icon="FILE_REFRESH", text="")

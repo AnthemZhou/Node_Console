@@ -18,7 +18,8 @@ ASCII_LOWER = str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstu
 @lru_cache(maxsize=4096)
 def words(text):
     result, groups = [], []
-    for group, section in enumerate(text.translate(ASCII_LOWER).split(ARROW)):
+    folded = text.lower() if text.isascii() else text.translate(ASCII_LOWER)
+    for group, section in enumerate(folded.split(ARROW)):
         parts = [x for x in re.split(r'[ /_\-]+', section) if x]
         result.extend(parts)
         groups.extend([group] * len(parts))
@@ -72,11 +73,13 @@ class Item:
 
     def __post_init__(self):
         self.words, self.groups = words(self.text)
+        self.word_text = ''.join(self.words)
+        self.first_letters = ''.join(word[0] for word in self.words)
         self.main = self.groups[-1] if self.groups else 0
         # Locale folding widens matching, but must not change official tie
         # lengths or the menu's original UTF-8 ordering.
         source = self.text if self.source_text is None else self.source_text
-        source_words, source_groups = words(source)
+        source_words, source_groups = (self.words, self.groups) if source == self.text else words(source)
         self.main_length = sum(len(w.encode()) for w, g in zip(source_words, source_groups) if g == self.main)
         self.sort_key = source.encode()
         self.total_length = len(self.sort_key)
@@ -111,9 +114,39 @@ def initials(query, item, used, start=0):
     return matched
 
 
+def _single_score(query, item, base):
+    # Prefixes and initials need the first character. fuzzy() only tries
+    # distances starting with one of the first two characters. Rejecting
+    # neither-present items also avoids scoring Latin paths for Han input.
+    first = query[0]
+    if first not in item.word_text and (len(query) == 1 or query[1] not in item.word_text):
+        return None
+    if first in item.first_letters:
+        prefix = False
+        for i, word in enumerate(item.words):
+            if word.startswith(query):
+                if item.groups[i] == item.main:
+                    return base + 10
+                prefix = True
+        if prefix:
+            return base + 9
+        found = initials(query, item, [-1] * len(item.words))
+        if found is not None:
+            return base + (4 if all(item.groups[i] == item.main for i in found) else 3)
+    if len(query) == 1:
+        return base + 3
+    for word in item.words:
+        errors = fuzzy(query, word)
+        if errors >= 0:
+            return base + 3 - errors
+    return None
+
+
 def score(query_words, item):
-    used = [-1] * len(item.words)
     result = 500 if 'eprecated' in item.text else 1000
+    if len(query_words) == 1 and query_words[0]:
+        return _single_score(query_words[0], item, result)
+    used = [-1] * len(item.words)
     for qi, query in enumerate(query_words):
         shortest = any(w.startswith(query) for w in query_words[qi+1:])
         best, best_size, best_main = -1, 2**31, False

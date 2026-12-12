@@ -158,6 +158,7 @@ ROWS.update({
 # Additional RNA labels/tooltips: Chinese, Japanese, Korean, Russian, Spanish.
 DETAILS = {
     'Preferences in six languages': ('偏好设置六语言完善', '設定画面の6言語対応', '환경설정 6개 언어 지원', 'Настройки на шести языках', 'Preferencias en seis idiomas'),
+    'Faster search and asset caching': ('搜索与资产缓存性能优化', '検索とアセットキャッシュの高速化', '검색 및 에셋 캐싱 속도 개선', 'Ускорение поиска и кэширования ассетов', 'Búsqueda y caché de recursos más rápidas'),
     ADDON_DESCRIPTION: ('支持多语言检索和收藏优先的自定义节点搜索面板。', '多言語検索とお気に入りの優先表示に対応したノード検索パネル。', '다국어 검색과 즐겨찾기 우선 표시를 지원하는 노드 검색 패널.', 'Панель поиска узлов с поддержкой разных языков и приоритетом избранного.', 'Buscador de nodos multilingüe con prioridad para los favoritos.'),
     'Snippet category: {category}': ('组合点类目：{category}', 'スニペットのカテゴリ: {category}', '스니펫 범주: {category}', 'Категория сниппета: {category}', 'Categoría del fragmento: {category}'),
     'Reset Size': ('恢复默认大小', 'サイズをリセット', '크기 초기화', 'Сбросить масштаб', 'Restablecer escala'),

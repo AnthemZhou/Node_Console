@@ -74,6 +74,23 @@ def main():
         assert nc._load_shortcuts_for_tree(SHADER) == ['test:shortcut']
         assert nc._load_shortcuts_for_tree(GEOMETRY) == ['test:shortcut']
         assert len(nc._load_shortcuts()) == 1
+        orders = {GEOMETRY: ['test:shortcut'], SHADER: ['kept', 'test:shortcut']}
+        assert nc._update_settings({'shortcut_order_by_tree': orders})
+        before = path.read_bytes()
+        with patch.object(nc.json_store.os, 'replace', side_effect=OSError('test disk failure')):
+            assert not nc._remove_shortcut('test:shortcut', GEOMETRY)
+        assert path.read_bytes() == before
+        with patch.object(nc.json_store.os, 'replace', wraps=nc.json_store.os.replace) as replace, \
+                patch.object(nc, '_load_settings', side_effect=AssertionError('Full settings copy')):
+            assert nc._remove_shortcut('test:shortcut', GEOMETRY)
+            assert replace.call_count == 1
+            assert nc._save_favorites({'kept', 'new'})
+        saved = nc._load_settings()
+        assert saved['shortcut_tree_meta'] == {'test:shortcut': [SHADER]}
+        assert saved['shortcuts'] == ['test:shortcut']
+        assert saved['shortcut_order_by_tree'] == {GEOMETRY: [], SHADER: orders[SHADER]}
+        assert saved['favorites'] == ['kept', 'new']
+        assert all(saved[key] == initial[key] for key in ('search_index_cache', 'usage', 'future'))
         for failure in ('replace', 'fsync'):
             before = path.read_bytes()
             op, context, event = console(nc, 'failed:shortcut')

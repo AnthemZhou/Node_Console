@@ -29,6 +29,9 @@ def main():
     assert first._native_item_cache == {}
     first._native_items(0)
     assert set(first._native_item_cache) == {0}
+    assert first._native_items(1) is first._native_items(0)
+    localized = replace(first, menu_paths=(('Group', 'Group Localized', 0.0),))
+    assert localized._native_items(0)[0].text != localized._native_items(1)[0].text
     with patch.object(nc.native_search, 'ranked', wraps=nc.native_search.ranked) as rank:
         assert nc._search_entries('cache', set()) == [first, second]
         assert nc._search_entries('cache', {'second'}) == [second, first]
@@ -94,10 +97,22 @@ def main():
         try:
             nc._rebuild_search_entries(context)
             assert any(e.english == group.name for e in nc._search_entries('cache before', set()))
+            matches = nc._search_entries('shili', set())
+            pinyin = nc.SEARCH_PINYIN_INDEX
+            assert pinyin is not None
+            for save in (False, True):
+                if save:
+                    assert nc._save_favorites({'keep'})
+                nc._rebuild_search_entries(context)
+                with patch.object(nc.native_search, 'ranked', side_effect=AssertionError('ranking rebuilt')):
+                    assert nc._search_entries('shili', set()) == matches
+                assert nc.SEARCH_PINYIN_INDEX is pinyin
+            passed.append('reopening with unchanged groups and saving favorites preserve query and pinyin indexes')
             group.name = 'Cache After Rename'
             nc._rebuild_search_entries(context)
             assert not any(e.english == 'Cache Before Rename' for e in nc.NODE_SEARCH_ENTRIES)
             assert any(e.english == group.name for e in nc._search_entries('cache after', set()))
+            assert nc.SEARCH_PINYIN_INDEX is not pinyin
             bpy.data.node_groups.remove(group)
             group = None
             nc._rebuild_search_entries(context)
@@ -149,6 +164,7 @@ def main():
         decoded.settings[0][1][0] = 42
         assert raw['settings'][0][1] == [1, 2, 3]
         assert nc._entry_from_cache(dict(raw, aliases=[['invalid']])) is None
+        assert nc._entry_from_cache(dict(raw, settings=None)) is None
         assert nc._entry_from_cache(dict(raw, leaf_pinyin_boundaries=[[1]])) is None
         passed.append('decoded vector settings do not retain mutable JSON snapshot values')
         for tree_id in ('GeometryNodeTree', 'ShaderNodeTree', 'CompositorNodeTree'):
@@ -208,13 +224,35 @@ def main():
 
             asset = Path(directory) / 'available.blend'
             asset.touch()
-            nc._save_asset_index([dict(path=str(asset), name='Cache Asset', tree_type=tree.bl_idname)])
-            nc._rebuild_search_entries(context)
-            assert any(e.asset_name == 'Cache Asset' for e in nc.NODE_SEARCH_ENTRIES)
-            asset.unlink()
-            nc._rebuild_search_entries(context)
-            assert not any(e.asset_name == 'Cache Asset' for e in nc.NODE_SEARCH_ENTRIES)
-            passed.append('missing external asset files are filtered even with a prepared index')
+            names = ['Cache Asset', 'Second Asset']
+            nc._save_asset_index([dict(path=str(asset), name=name, tree_type=tree.bl_idname) for name in names])
+            nc._load_asset_index()[0]['name'] = 'Not saved'
+            assert nc._load_asset_index()[0]['name'] == names[0]
+            def available_assets():
+                nc._rebuild_search_entries(context)
+                return [e.asset_name for e in nc.NODE_SEARCH_ENTRIES if e.asset_path == str(asset)]
+
+            with patch.object(nc, '_asset_library_roots', return_value=((str(asset.parent), True),)) as roots:
+                for _ in range(2):
+                    with patch.object(nc, '_asset_library_path_available',
+                                      wraps=nc._asset_library_path_available) as check:
+                        assert available_assets() == names
+                        assert check.call_count == 1
+                with patch.object(nc, '_decode_asset_index', side_effect=AssertionError('index re-decoded')):
+                    assert available_assets() == names
+                roots.return_value = ((str(asset.parent), False),)
+                assert not available_assets()
+                roots.return_value = ((str(asset.parent), True),)
+                assert available_assets() == names
+                asset.unlink()
+                assert not available_assets()
+                asset.touch()
+                assert available_assets() == names
+                data = nc._load_settings()
+                data['asset_index'][0]['name'] = 'External Edit'
+                nc._settings_path().write_text(json.dumps(data), encoding='utf-8')
+                assert available_assets() == ['External Edit', names[1]]
+            passed.append('shared asset paths are checked once per open; file, root and external edits stay live')
             nc._write_settings(sentinel)
             nc._rebuild_search_entries(context)
             assert nc._load_search_index_cache(context)
