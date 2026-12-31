@@ -13,19 +13,9 @@
 
 [下载 / Download](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.1) · [版本记录 / Releases](https://github.com/AnthemZhou/Node_Console/releases) · [Issues](https://github.com/AnthemZhou/Node_Console/issues)
 
-## AI 助手 / AI Assistant (Beta)
+Node Console 是 Blender 的节点搜索插件。在几何、材质或合成节点编辑器中按 `Shift + A`，就能搜索节点、调用快捷节点，或用「组合点」复用一组已经连好的节点。
 
-默认关闭。在 **偏好设置 → 插件 → Node Console → 启用 AI 助手（Beta）** 勾选后，重新按 `Shift + A` 才会出现 AI 按钮。它和「接受 Beta 测试版本」相互独立。普通搜索和模式切换均不会调用模型。
-
-1. 在偏好设置 → 插件 → Node Console → AI，选择 **OpenAI、Claude 或 DeepSeek**，填入对应的 API 密钥即可。预设已包含接口地址和默认模型，可自行改为账号可用的模型（多个用英文逗号分隔）。选择「其他」时，填写兼容 Chat Completions 且支持 JSON 对象回复的完整接口地址和模型名。本机 localhost 接口允许 HTTP 和空密钥。密钥仅在本次会话中保留，按服务商和地址隔离；仅 OpenAI 预设可以使用环境变量 `OPENAI_API_KEY`。
-2. 按 `Shift + A` → AI，切换模式会保留输入。可以问「解释一下选中的节点」，或选中「实例化于点上」后输入「生成 0.5 到 1.5 的随机值，接到缩放」。拖动放大镜或面板空白处可移动窗口。发送内容包括提示词、最近三轮问答、当前编辑器可用节点类型和引用的节点数据，不上传整个工程。输入时点击已选节点行可取消引用。
-3. 顶部渐隐表示上方还有消息。使用滚轮、触控板或拖动右侧滚动条查看历史，右上角 × 清空当前对话。记录只留在本次 Blender 会话中，按节点树、服务商、模型和是否引用选区分开，最多保留 12 个对话，每个 50 轮。
-4. **排列节点**：选中 2 至 16 个节点，在 AI 模式输入 `对齐节点`、`左对齐`、`排成一行`、`排成一列`、`水平等距分布` 或 `垂直等距分布`，按回车即可本地预览。这些完整指令不需要密钥，不加入模型对话。自由描述（如「排成一行，间距 80」）需要模型。对齐以选中的活动节点为基准，框和转接点不参与排列。排列不会改动接线。
-5. 预览使用 Blender 原生节点树的临时副本，参与预览的节点带流动轮廓。点击「应用」或在输入框为空时按回车，才把方案写入原树。可以用 Blender 原生撤销。Esc 停止请求、取消预览或退回搜索。模型不能执行脚本、删除节点或覆盖已连接的输入。
-
-AI is off by default. Turn on **Preferences → Node Console → Enable AI assistant (Beta)** and reopen `Shift + A`. This is separate from accepting Beta updates. Ordinary searches and switching modes send no model requests. For online requests choose OpenAI, Claude or DeepSeek and enter a session key. For another provider choose Other and enter a full Chat Completions URL and model IDs. Only sending a model request shares your prompt, up to three recent turns, node type list and referenced socket data. Disable selection to omit node references. Scroll above the prompt to review session history, or drag the magnifier to move the panel.
-
-Select 2–16 nodes and try `Align selected nodes`, `Align left`, `Arrange in a row`, `Arrange in a column` or `Distribute horizontally` in AI mode. These exact commands preview locally without an API key or model history. Free-form instructions use the model. Alignment uses the selected active node as reference, skips frames and reroutes, and preserves links. Click Apply or press Enter with an empty prompt to commit; Esc cancels the preview.
+比如在中文模式下，输入 `网格倒角`、`wanggedaojiao`、`wgdj` 或 `Mesh Bevel` 都能找到同一个节点。
 
 ## Languages / 语言
 
@@ -92,6 +82,7 @@ Right-click a snippet result to favorite it or delete it. Favorites appear first
 - **Assets:** show cached Asset Library node groups and use `Refresh Asset Index` after changing libraries or upgrading Blender. Only locally readable assets are indexed.
 - **Shortcuts:** customize the keys and modifiers for opening search and saving Snippet Nodes separately.
 - **Favorites and libraries:** manage favorites, shortcut order, saved snippets and the active library path.
+- The optional AI assistant (Beta) is off by default. You can enable it in Node Console preferences.
 
 ### Online Updates
 
@@ -131,12 +122,7 @@ Node Console は Blender のノード検索アドオンです。ジオメトリ�
 - Enter またはクリックでノードを作成し、マウスで位置を決めてクリックまたは Enter で配置します。
 - 結果を右クリックしてお気に入りやショートカットを登録します。検索欄が空のときのショートカット行はドラッグで並べ替えでき、順序はエディターごとに保存されます。
 - 設定では検索欄の大きさ、幅、カテゴリの色表示、各ショートカットを変更できます。アセットライブラリを変更したら `Refresh Asset Index` で更新します。
-
-### AI アシスタント（ベータ）
-
-初期設定ではオフです。環境設定の Node Console で「AI アシスタントを有効化（ベータ）」をオンにします。ノードを 2～16 個選択し、AI モードで `選択ノードを整列` と入力すると、API キーなしで配置をプレビューできます。
-
-環境設定の Node Console → AI で接続先と API キーを設定し、`Shift + A` → AI で質問やノードの作成を依頼します。送信時のみ、入力内容、直近最大 3 往復の会話、ノードの種類、参照中の選択データを送ります。プレビューを確認し、入力欄が空の状態で Enter を押すと適用、Esc でキャンセルできます。
+- AI アシスタント（ベータ）は初期設定ではオフです。必要に応じて Node Console の環境設定で有効にできます。
 
 ### スニペットと更新
 
@@ -169,12 +155,7 @@ Node Console은 Blender의 지오메트리, 셰이더, 컴포지터 노드 편�
 - Enter 또는 결과 클릭으로 노드를 생성하고, 마우스로 위치를 정한 뒤 클릭 또는 Enter로 배치합니다.
 - 결과를 우클릭해 즐겨찾기나 바로가기를 추가합니다. 검색어가 없을 때 나타나는 바로가기 행은 드래그로 정렬하며, 순서는 편집기별로 저장됩니다.
 - 환경설정에서 검색창 크기와 너비, 범주 색상, 각 단축키를 바꿀 수 있습니다. 에셋 라이브러리를 변경하면 `Refresh Asset Index`로 갱신합니다.
-
-### AI 도우미(베타)
-
-기본값은 꺼짐입니다. 환경설정의 Node Console에서 ‘AI 도우미 사용(베타)’을 켜세요. 노드 2~16개를 선택하고 AI 모드에서 `선택한 노드 정렬`을 입력하면 API 키 없이 배치를 미리 볼 수 있습니다.
-
-환경설정의 Node Console → AI에서 서비스와 API 키를 설정한 후 `Shift + A` → AI에서 질문하거나 노드 생성을 요청하세요. 전송할 때만 입력 내용, 최근 대화 최대 3쌍, 노드 유형 및 참조 중인 선택 항목 데이터가 전송됩니다. 미리보기에서 입력란이 비어 있을 때 Enter로 적용하거나 Esc로 취소하세요.
+- AI 도우미(베타)는 기본적으로 꺼져 있으며, 필요할 때 Node Console 환경설정에서 켤 수 있습니다.
 
 ### 스니펫과 업데이트
 
@@ -207,12 +188,7 @@ Node Console помогает искать и добавлять узлы в р�
 - Через контекстное меню добавляйте узлы в избранное или список быстрого доступа. При пустом запросе строки быстрого доступа можно перетаскивать; каждый редактор хранит свой порядок.
 - В настройках можно менять размер и ширину поиска, цвета категорий и сочетания клавиш. После изменения библиотек ресурсов используйте `Refresh Asset Index`.
 - При использовании IME результаты меняются после подтверждения текста, а не при выборе кандидата. Обычный ввод обновляет поиск сразу.
-
-### ИИ-помощник (бета)
-
-По умолчанию выключен. В настройках Node Console отметьте «Включить ИИ-помощника (бета)». Выберите от 2 до 16 узлов и введите в режиме ИИ `Выровнять выбранные узлы`, чтобы увидеть результат без ключа API.
-
-В настройках Node Console → AI выберите сервис и укажите ключ API. Нажмите `Shift + A` → AI, чтобы задать вопрос или предложить схему узлов. Только при отправке запроса сервис получает его текст, до трёх предыдущих пар вопросов и ответов, типы узлов и данные выделения, если оно используется. В режиме предпросмотра нажмите Enter при пустом поле ввода для применения или Esc для отмены.
+- ИИ-помощник (бета) по умолчанию выключен. Его можно включить в настройках Node Console.
 
 ### Наборы узлов и обновления
 
@@ -245,12 +221,7 @@ Node Console facilita la búsqueda y creación de nodos en los editores de geome
 - Haz clic derecho para añadir favoritos o accesos rápidos. Con la búsqueda vacía, puedes ordenar los accesos rápidos arrastrando sus filas. Cada editor mantiene su propio orden.
 - En las preferencias puedes ajustar tamaño, anchura, colores de categoría y atajos. Usa `Refresh Asset Index` después de cambiar las bibliotecas de recursos.
 - Al utilizar un IME, los resultados se actualizan al confirmar el texto, no al elegir candidatos. La escritura directa sigue buscando en tiempo real.
-
-### Asistente de IA (beta)
-
-Está desactivado por defecto. Marca «Activar asistente de IA (beta)» en las preferencias de Node Console. Selecciona entre 2 y 16 nodos y escribe `Alinear nodos seleccionados` en el modo de IA para ver una vista previa local sin clave de API.
-
-En Preferencias → Node Console → AI, elige el proveedor e introduce la clave de API. Pulsa `Shift + A` → AI para preguntar o solicitar nodos. Solo al enviar se comparten el mensaje, hasta tres intercambios previos, los tipos de nodo y los datos de la selección si se usa como referencia. Con el campo vacío, pulsa Intro para aplicar la vista previa o Esc para cancelarla.
+- El asistente de IA (beta) está desactivado por defecto. Puedes activarlo en las preferencias de Node Console.
 
 ### Conjuntos de nodos y actualizaciones
 
@@ -267,8 +238,6 @@ Cambios por versión: [Releases](https://github.com/AnthemZhou/Node_Console/rele
 </details>
 
 ## 中文
-
-Node Console 是一个 Blender 节点搜索增强插件。在几何、材质和合成节点编辑器中，用紧凑的搜索框替代 `Shift + A` 的默认添加入口，更快找到节点、调用常用节点，并复用自己的节点组合。
 
 ### 功能
 
@@ -328,6 +297,7 @@ macOS 和 Windows 用户可以直接使用中文输入法。组词时显示带�
 - **缓存资产**：「显示用户自定义的缓存资产节点」控制资产结果显示；更改资产库或升级 Blender 后，使用「刷新资产索引」。只索引本地可读取的资产。
 - **快捷键**：分别设置打开搜索框、保存组合点的按键和修饰键。
 - **收藏与库管理**：管理收藏、快捷节点顺序、已保存的组合点和当前库文件路径。
+- AI 助手（Beta）默认关闭，可在 Node Console 偏好设置中按需启用。
 
 ### 在线更新
 
