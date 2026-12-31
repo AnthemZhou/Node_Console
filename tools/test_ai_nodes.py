@@ -111,6 +111,94 @@ test_graph(
 )
 test_graph("CompositorNodeTree", "CompositorNodeBlur", "CompositorNodeRGB", 0, "Image", {})
 
+
+def test_layout(kind, node_type):
+    tree = bpy.data.node_groups.new("Layout", kind)
+    a, b, c, untouched = [tree.nodes.new(node_type) for _ in range(4)]
+    a.width, b.width, c.width = 100, 150, 200
+    frame = tree.nodes.new("NodeFrame")
+    frame.location = (-500, 200)
+    a.parent = frame
+    a.location, b.location, c.location = (0, 0), (100, -200), (1000, -950)
+    untouched.parent = frame
+    untouched.location = (-900, 80)
+    reroute = tree.nodes.new("NodeReroute")
+    tree.links.new(a.outputs[0], reroute.inputs[0])
+    for n in tree.nodes:
+        n.select = n != untouched
+    tree.nodes.active = b
+    selected = graph.selection(tree, True)
+    original = {n.name: tuple(n.location) for n in tree.nodes}
+    start = graph.layout_state(tree, selected)
+    keys = [k for k, n in selected.items() if graph.can_arrange(n)]
+    assert len(keys) == 3
+    for mode in graph.LAYOUT_LABELS:
+        layout = {"mode": mode}
+        if mode in {"ROW", "COLUMN"}:
+            layout["gap"] = 48
+        plan = graph.prepare(tree, selected, (), {"layout": layout})
+        pos = nc.ai_preview.layout(tree, selected, plan, (0, 0), 1)
+        assert set(pos) == set(keys) and graph.layout_state(tree, selected) == start
+        graph.apply(tree, selected, plan, pos)
+        assert all(tuple(selected[key].location_absolute) == tuple(pos[key]) for key in keys)
+        assert len(tree.links) == 1 and tree.nodes.active == b and graph.selection(tree, True) == selected
+        assert all(tuple(n.location) == original[n.name] for n in (untouched, frame, reroute))
+        if not mode.startswith("DISTRIBUTE"):
+            assert tuple(b.location) == original[b.name]
+        x, y = zip(*(tuple(n.location_absolute) for n in (a, b, c)))
+        widths = [n.width for n in (a, b, c)]
+        heights = [n.dimensions.y or n.height for n in (a, b, c)]
+        if mode in {"ROW", "TOP", "AUTO"}:
+            assert len(set(y)) == 1
+        elif mode in {"COLUMN", "LEFT"}:
+            assert len(set(x)) == 1
+        elif mode in {"RIGHT", "CENTER_X"}:
+            factor = 1 if mode == "RIGHT" else .5
+            assert len({v + w * factor for v, w in zip(x, widths)}) == 1
+        elif mode in {"BOTTOM", "CENTER_Y"}:
+            factor = 1 if mode == "BOTTOM" else .5
+            assert len({v - h * factor for v, h in zip(y, heights)}) == 1
+        if mode in {"ROW", "DISTRIBUTE_X"}:
+            gaps = [x[i+1] - x[i] - widths[i] for i in range(2)]
+            assert gaps[0] == gaps[1] and (mode != "ROW" or gaps[0] == 48)
+        if mode in {"COLUMN", "DISTRIBUTE_Y"}:
+            gaps = [y[i] - y[i+1] - heights[i] for i in range(2)]
+            assert gaps[0] == gaps[1] and (mode != "COLUMN" or gaps[0] == 48)
+        for key in keys:
+            selected[key].location = original[selected[key].name]
+    for invalid in (None, {}, {"mode": "DELETE"}, {"mode": "ROW", "coordinates": []},
+                    {"mode": "ROW", "gap": -1}, {"mode": "RIGHT", "gap": 12},
+                    {"mode": "ROW", "gap": True}, {"mode": "ROW", "gap": float("nan")}):
+        rejects(graph.prepare, tree, selected, (), {"layout": invalid})
+    request = {"layout": {"mode": "LEFT"}}
+    rejects(graph.prepare, tree, {}, (), request)
+    rejects(graph.prepare, tree, {"s1": a, "s2": frame}, (), request)
+    rejects(graph.prepare, tree, selected, (), dict(request, links=[["s1", 0, "s2", 0]]))
+    rejects(graph.prepare, tree, selected, (node_type,), dict(request, nodes=[{"id": "n1", "type": node_type}]))
+    rejects(graph.apply, tree, selected, plan, {**pos, keys[-1]: (float("inf"), 0)})
+    assert graph.layout_state(tree, selected) == start
+    bpy.data.node_groups.remove(tree)
+    print("LAYOUT_OK", kind, len(graph.LAYOUT_LABELS))
+
+
+for tree_type, node_type in (("GeometryNodeTree", "ShaderNodeMath"), ("ShaderNodeTree", "ShaderNodeMath"),
+                             ("CompositorNodeTree", "CompositorNodeRGB")):
+    test_layout(tree_type, node_type)
+
+for mode, label in graph.LAYOUT_LABELS.items():
+    for catalog in nc.UI_TEXT.values():
+        assert nc.ai_console._local_layout(nc, catalog.get(label, label)) == mode
+assert not nc.ai_console._local_layout(nc, "不要对齐节点，只解释一下")
+assert not nc.ai_console._local_layout(nc, "How do I align nodes?")
+assert not prefs.ai_enabled
+prefs.ai_expanded = True
+prefs.accept_beta_updates = True
+assert not prefs.ai_enabled
+prefs.ai_enabled = True
+assert nc._load_settings()["ai_enabled"]
+prefs.ai_enabled = False
+assert not nc._load_settings()["ai_enabled"] and prefs.accept_beta_updates
+prefs.ai_enabled = True
 assert client.destination(prefs) == ("OPENAI", client.DEFAULT_URL)
 prefs.ai_key = "fake-session-key"
 assert "fake-session-key" not in json.dumps(nc._load_settings())

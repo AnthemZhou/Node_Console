@@ -19,6 +19,20 @@ ENUMS = (
     "transform_space",
 )
 NUMERIC = {"INT", "VALUE", "BOOLEAN", "VECTOR", "RGBA"}
+LAYOUT_LABELS = {
+    "AUTO": "Align selected nodes",
+    "ROW": "Arrange in a row",
+    "COLUMN": "Arrange in a column",
+    "LEFT": "Align left",
+    "RIGHT": "Align right",
+    "TOP": "Align top",
+    "BOTTOM": "Align bottom",
+    "CENTER_X": "Align X centers",
+    "CENTER_Y": "Align Y centers",
+    "DISTRIBUTE_X": "Distribute horizontally",
+    "DISTRIBUTE_Y": "Distribute vertically",
+}
+LAYOUT_SELECTION_ERROR = "Select at least two nodes other than frames or reroutes"
 EXCLUDED = (
     "Group",
     "Script",
@@ -77,6 +91,22 @@ def selection(tree, include):
     if len(nodes) > 16:
         raise ValueError("Select fewer nodes")
     return {f"s{i}": n for i, n in enumerate(nodes, 1)}
+
+
+def can_arrange(node):
+    # Moving a frame would also move its unselected descendants.
+    return node.type not in {"FRAME", "REROUTE"}
+
+
+def layout_nodes(selected):
+    return {key: node for key, node in selected.items() if can_arrange(node)}
+
+
+def layout_state(tree, selected):
+    # Local only. Never send positions or Blender pointers to a provider.
+    return tuple((key, tuple(node.location_absolute), tuple(node.dimensions), node.width, node.hide,
+                  node.parent.as_pointer() if node.parent else None, tree.nodes.active == node)
+                 for key, node in layout_nodes(selected).items())
 
 
 def describe(node):
@@ -194,10 +224,22 @@ def _validate_links(tree, nodes, links, existing):
 
 
 def prepare(tree, selected, allowed, response):
-    _check(isinstance(response, dict) and response.keys() <= {"answer", "nodes", "links"})
+    _check(isinstance(response, dict) and response.keys() <= {"answer", "nodes", "links", "layout"})
     answer = response.get("answer", "")
     specs, links = response.get("nodes", []), response.get("links", [])
     _check(isinstance(answer, str) and isinstance(specs, list) and isinstance(links, list))
+    if "layout" in response:
+        layout = response["layout"]
+        _check(tree.is_editable and not specs and not links)
+        _check(isinstance(layout, dict) and layout.keys() <= {"mode", "gap"})
+        mode = layout.get("mode")
+        _check(isinstance(mode, str) and mode in LAYOUT_LABELS)
+        if "gap" in layout:
+            _check(mode in {"AUTO", "ROW", "COLUMN", "DISTRIBUTE_X", "DISTRIBUTE_Y"})
+            _check(type(layout["gap"]) in (int, float) and 0 <= layout["gap"] <= 1000)
+        if len(layout_nodes(selected)) < 2:
+            raise ValueError(LAYOUT_SELECTION_ERROR)
+        return {"layout": layout, "ghosts": {}, "routes": [], "links": []}
     _check(len(specs) <= 12 and len(links) <= 24 and (answer.strip() or specs or links))
     if not specs and not links:
         return None
@@ -232,8 +274,30 @@ def prepare(tree, selected, allowed, response):
             bpy.data.node_groups.remove(scratch)
 
 
+def _move_nodes(selected, positions):
+    nodes = layout_nodes(selected)
+    _check(len(nodes) >= 2 and nodes.keys() == positions.keys())
+    original = {key: tuple(node.location) for key, node in nodes.items()}
+    try:
+        for key, node in nodes.items():
+            # Targets are absolute, but location is relative to the parent frame.
+            x, y = node.location_absolute
+            tx, ty = positions[key]
+            _check(math.isfinite(tx) and math.isfinite(ty))
+            node.location = (original[key][0] + (tx - x), original[key][1] + (ty - y))
+            _check(math.dist(node.location_absolute, (tx, ty)) < 0.05)
+    except Exception:
+        for key, node in nodes.items():
+            node.location = original[key]
+        raise
+
+
 def apply(tree, selected, plan, positions):
     """Build on a preview copy or, after confirmation, the real tree."""
+    if "layout" in plan:
+        _check(tree.is_editable)
+        _move_nodes(selected, positions)
+        return []
     nodes, created, added = dict(selected), [], []
     previous = [n for n in tree.nodes if n.select]
     active = tree.nodes.active

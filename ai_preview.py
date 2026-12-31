@@ -10,7 +10,55 @@ from gpu_extras.batch import batch_for_shader
 from . import ai_graph
 
 
+def _arrange(tree, selected, layout, ui):
+    nodes = ai_graph.layout_nodes(selected)
+    # Work left-to-right or top-to-bottom in the same coordinate system.
+    points = {k: [n.location_absolute.x, -n.location_absolute.y] for k, n in nodes.items()}
+    sizes = {k: (n.dimensions.x / ui or n.width, n.dimensions.y / ui or n.height)
+             for k, n in nodes.items()}
+    mode = layout["mode"]
+    if mode == "AUTO":
+        xs, ys = zip(*points.values())
+        mode = "ROW" if max(xs) - min(xs) >= max(ys) - min(ys) else "COLUMN"
+    along = 0 if mode in {"ROW", "TOP", "BOTTOM", "CENTER_Y", "DISTRIBUTE_X"} else 1
+    across = 1 - along
+    order = sorted(points, key=lambda k: (points[k][along], points[k][across]))
+    anchor = next((k for k in order if nodes[k] == tree.nodes.active), order[0])
+    pivot = order.index(anchor)
+    distribute = mode.startswith("DISTRIBUTE_")
+    if not distribute:
+        fraction = {"BOTTOM": 1, "RIGHT": 1, "CENTER_X": 0.5, "CENTER_Y": 0.5}.get(mode, 0)
+        edge = points[anchor][across] + sizes[anchor][across] * fraction
+        for key in order:
+            points[key][across] = edge - sizes[key][across] * fraction
+
+    gap = layout.get("gap")
+    if distribute and gap is None:
+        # Keep outer edges fixed when there is room for all node widths/heights.
+        end = max(points[k][along] + sizes[k][along] for k in order)
+        free = end - points[order[0]][along] - sum(sizes[k][along] for k in order)
+        if free >= 0:
+            gap, pivot = free / (len(order) - 1), 0
+    if gap is None and (distribute or mode in {"ROW", "COLUMN"}):
+        gap = 60 if along == 0 else 35
+
+    # Edge alignment preserves existing spacing unless nodes would overlap.
+    # Walk outwards so the reference node itself never jumps.
+    for direction in (-1, 1):
+        previous = order[pivot]
+        for i in range(pivot + direction, len(order) if direction > 0 else -1, direction):
+            key = order[i]
+            extent = sizes[previous if direction > 0 else key][along]
+            target = points[previous][along] + direction * (extent + (20 if gap is None else gap))
+            if gap is not None or direction * (points[key][along] - target) < 0:
+                points[key][along] = target
+            previous = key
+    return {key: (x, -y) for key, (x, y) in points.items()}
+
+
 def layout(tree, selected, plan, cursor, ui, region=None, panel=None):
+    if "layout" in plan:
+        return _arrange(tree, selected, plan["layout"], ui)
     ghosts = plan["ghosts"]
     # Layer the DAG toward the chosen destination, avoiding occupied node bounds.
     levels = dict.fromkeys(ghosts, 0)
@@ -76,6 +124,7 @@ class NativePreview:
         self.space = context.space_data
         self.tree = self.owner = None
         self.created = []
+        self.highlighted = []
         self._handlers = (bpy.app.handlers.save_pre, bpy.app.handlers.load_pre,
                           bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre)
         try:
@@ -93,6 +142,7 @@ class NativePreview:
             self.owner.name = "Node Console Preview"
             refs = {key: self.tree.nodes[node.name] for key, node in selected.items()}
             self.created = ai_graph.apply(self.tree, refs, plan, positions)
+            self.highlighted = [refs[key] for key in positions] if "layout" in plan else self.created
             self.space.path.append(self.tree)
             if self.space.edit_tree != self.tree:
                 raise ValueError("Could not show native preview")
@@ -116,6 +166,7 @@ class NativePreview:
             pass
         owner, self.owner = self.owner, None
         self.created = []
+        self.highlighted = []
         self.tree = None
         if isinstance(owner, bpy.types.NodeTree):
             bpy.data.node_groups.remove(owner)
@@ -135,7 +186,7 @@ class NativePreview:
         scale = min(2.2, max(0.85, nc._ui_scale()))
         vertices = []
         phase = time.monotonic() * 38 * scale
-        for node in self.created:
+        for node in self.highlighted:
             x, y = node.location_absolute
             w, h = node.dimensions
             if w <= 0 or h <= 0:

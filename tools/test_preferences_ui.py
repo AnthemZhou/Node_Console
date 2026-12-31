@@ -222,7 +222,7 @@ def main():
                     preferences=SimpleNamespace(system=SimpleNamespace(ui_scale=1.0)))
                 for expanded, saved in ((False, [sample]), (True, []), (True, [sample])):
                     prefs = SimpleNamespace(layout=Layout(), snippet_nodes_expanded=expanded,
-                                            ai_expanded=False)
+                                            ai_enabled=False, ai_expanded=True)
                     snippets.reset_mock()
                     snippets.return_value = {'snippets': saved}
                     nc.ENS_AddonPreferences.draw(prefs, context)
@@ -232,8 +232,7 @@ def main():
                         snippets.assert_not_called()
                     snippet_box, library_box, ai_box = prefs.layout.children[-3:]
                     assert ai_box.kind == 'box' and len(ai_box.children) == 1
-                    assert ai_box.children[0].props['name'] == 'ai_expanded'
-                    assert ai_box.children[0].props['icon'] == 'TRIA_RIGHT'
+                    assert [x.props['name'] for x in ai_box.walk() if x.kind == 'prop'] == ['ai_enabled']
                     labels = lambda box: [x.props['text'] for x in box.walk() if x.kind == 'label']
                     assert snippet_box.kind == library_box.kind == 'box'
                     assert labels(snippet_box)[0] == nc._ui_text('Snippet Nodes')
@@ -281,17 +280,24 @@ def main():
                     assert settings_box.children[social_index + 1].kind == 'separator'
                     assert settings_box.children[social_index + 1].props['type'] == 'LINE'
                     cases += 1
+                prefs = SimpleNamespace(layout=Layout(), snippet_nodes_expanded=False,
+                                        ai_enabled=True, ai_expanded=False)
+                nc.ENS_AddonPreferences.draw(prefs, context)
+                props = [x for x in prefs.layout.children[-1].walk() if x.kind == 'prop']
+                assert [x.props['name'] for x in props] == ['ai_enabled', 'ai_expanded']
+                assert props[1].props['icon'] == 'TRIA_RIGHT'
+                cases += 1
                 for provider, field in nc.ai_client.MODEL_FIELDS.items():
                     prefs = SimpleNamespace(layout=Layout(), snippet_nodes_expanded=False,
-                                            ai_expanded=True, ai_provider=provider, ai_endpoint='')
+                                            ai_enabled=True, ai_expanded=True, ai_provider=provider, ai_endpoint='')
                     nc.ENS_AddonPreferences.draw(prefs, context)
                     ai_box = prefs.layout.children[-1]
                     props = [x for x in ai_box.walk() if x.kind == 'prop']
-                    expected = ['ai_expanded', 'ai_provider']
+                    expected = ['ai_enabled', 'ai_expanded', 'ai_provider']
                     if provider == 'CUSTOM':
                         expected.append('ai_endpoint')
                     assert [x.props['name'] for x in props] == expected + [field, 'ai_key']
-                    assert props[0].props['icon'] == 'TRIA_DOWN'
+                    assert props[1].props['icon'] == 'TRIA_DOWN'
                     assert props[-1].parent.enabled == (provider != 'CUSTOM')
                     assert labels(ai_box) == [nc._ui_text('Send shares your prompt and referenced node data with this endpoint.')]
                     cases += 1

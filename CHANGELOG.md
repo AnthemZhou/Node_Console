@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.1
+
+<!-- node-console-summary: {"zh":"AI 默认关闭与节点对齐","en":"Opt-in AI and node alignment","ja":"AI の任意有効化とノード整列","ko":"AI 선택 활성화 및 노드 정렬","ru":"ИИ по выбору и выравнивание узлов","es":"IA opcional y alineación de nodos"} -->
+
+### 中文
+
+- **AI 助手（Beta）默认关闭**。升级后，`Shift + A` 恢复全宽搜索框。要使用 AI，请在偏好设置 → 插件 → Node Console 勾选「启用 AI 助手（Beta）」。此开关与接收 Beta 版本更新无关。
+- 新增 11 种节点排列方式，包括自动对齐、排成行列、边缘与中心对齐、水平及垂直等距分布。选中 2 至 16 个节点后，在 AI 模式输入「对齐节点」「左对齐」或「排成一行」等完整指令即可本地预览，无需密钥，指令不会加入模型历史。自由描述可让模型指定排列方式和间距。
+- 布局由插件在本地计算，跳过框和转接点，不改动接线。点击「应用」或在输入为空时按回车确认，Esc 取消，可撤销。选区或原始位置变化后，旧方案不会覆盖手动调整。
+
+### English
+
+- **AI assistant (Beta) is off by default.** `Shift + A` opens full-width search. To restore the AI button, enable it in Preferences → Add-ons → Node Console. This setting is independent of Beta release updates.
+- Eleven layout modes cover automatic alignment, rows and columns, edge and center alignment, and even distribution. Select 2–16 nodes and enter an exact command such as “Align selected nodes”, “Align left” or “Arrange in a row” in AI mode for a local preview. These commands require no API key and stay out of model history. Free-form requests use the model to choose a mode and optional spacing.
+- Node positions are calculated locally. Frames, reroutes and links are left alone. Click Apply or press Enter with an empty prompt to confirm, Esc to cancel. Changes support Undo, and stale previews cannot overwrite manual moves.
+
 ## 1.7.0
 
 <!-- node-console-summary: {"zh":"AI 对话与节点预览","en":"AI chat and node previews","ja":"AI チャットとノードプレビュー","ko":"AI 채팅 및 노드 미리보기","ru":"Чат с ИИ и предпросмотр узлов","es":"Chat con IA y vista previa de nodos"} -->

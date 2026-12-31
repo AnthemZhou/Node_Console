@@ -33,13 +33,13 @@ from . import ui_translations
 from . import ai_client, ai_graph, ai_preview, ai_console
 
 
-ADDON_VERSION = "1.7.0"
+ADDON_VERSION = "1.7.1"
 
 
 bl_info = {
     "name": "Node Console",
     "author": "Anthem",
-    "version": (1, 7, 0),
+    "version": (1, 7, 1),
     "blender": (5, 1, 2),
     "location": "Node Editor > Shift A",
     "description": "Language-independent custom node launcher with favorite boosting.",
@@ -1435,6 +1435,7 @@ def _save_preference_settings():
             "snippet_library_path": prefs.snippet_library_path,
             "snippet_nodes_expanded": prefs.snippet_nodes_expanded,
             "accept_beta_updates": getattr(prefs, "accept_beta_updates", False),
+            "ai_enabled": getattr(prefs, "ai_enabled", False),
             "settings_version": 2,
         }
     )
@@ -1463,6 +1464,9 @@ def _load_preferences_from_settings():
             prefs.ai_provider = "CUSTOM"
             prefs.ai_custom_models = prefs.ai_models
             prefs.ai_models = ai_client.DEFAULT_MODEL
+        # Neither an expanded settings panel nor accepting prereleases is AI consent.
+        if isinstance(data.get("ai_enabled"), bool):
+            prefs.ai_enabled = data["ai_enabled"]
         # Old display preferences imply the original Chinese secondary language.
         # Only a fresh installation follows Blender's current interface locale.
         if "search_language" not in data and not prefs.is_property_set("search_language"):
@@ -5429,7 +5433,8 @@ class ENS_AddNodeByEnglishSearch(Operator):
         self._resize_handle_hover = False
         self._resize_live_width = None
         self._snippet_mode = False
-        self._assistant = ai_console.Assistant(sys.modules[__name__])
+        self._assistant = (ai_console.Assistant(sys.modules[__name__])
+                           if getattr(_preferences(), "ai_enabled", False) else None)
         self._refresh_results()
         self._draw_handler = SpaceNodeEditor.draw_handler_add(self._draw_callback, (context,), "WINDOW", "POST_PIXEL")
         self._timer = context.window_manager.event_timer_add(0.2, window=context.window)
@@ -6593,6 +6598,23 @@ class NODECONSOLE_OT_InstallRelease(Operator):
 _ai_credentials = {}
 
 
+def _ai_enabled_changed(prefs, context):
+    if PREFERENCES_LOADING:
+        return
+    _update_settings({"ai_enabled": prefs.ai_enabled})
+    if prefs.ai_enabled:
+        prefs.ai_expanded = True
+        return
+    op = ACTIVE_CONSOLE_OPERATOR
+    if op and op._assistant:
+        if op._assistant.enabled:
+            # Stop any pending request and restore the original node tree.
+            op._finish(context, {"CANCELLED"})
+        else:
+            op._assistant.stop(context)
+            op._assistant = None
+
+
 def _get_ai_key(prefs):
     return _ai_credentials.get(ai_client.destination(prefs), "")
 
@@ -6613,7 +6635,12 @@ def _ai_models_property(provider):
 class ENS_AddonPreferences(AddonPreferences):
     bl_idname = ADDON_ID
 
-    ai_expanded: BoolProperty(name="AI", default=False, translation_context=ui_translations.CONTEXT)
+    ai_enabled: BoolProperty(
+        name="Enable AI assistant (Beta)", default=False, update=_ai_enabled_changed,
+        description="Show the AI button in Node Console. Independent of Beta updates",
+        translation_context=ui_translations.CONTEXT,
+    )
+    ai_expanded: BoolProperty(name="AI", default=True, translation_context=ui_translations.CONTEXT)
     ai_provider: EnumProperty(name="Provider", translation_context=ui_translations.CONTEXT,
                               items=(("OPENAI", "OpenAI", ""), ("CLAUDE", "Claude", ""),
                                      ("DEEPSEEK", "DeepSeek", ""), ("CUSTOM", "Other", "")),
@@ -7031,8 +7058,11 @@ class ENS_AddonPreferences(AddonPreferences):
         library_box.prop(self, "snippet_library_path", text=_ui_text("Snippet Library File"))
 
         ai_box = layout.box()
-        ai_box.prop(self, "ai_expanded", icon="TRIA_DOWN" if self.ai_expanded else "TRIA_RIGHT", emboss=False)
-        if self.ai_expanded:
+        ai_header = ai_box.row(align=True)
+        ai_header.prop(self, "ai_enabled")
+        if self.ai_enabled:
+            ai_header.prop(self, "ai_expanded", text="", icon="TRIA_DOWN" if self.ai_expanded else "TRIA_RIGHT", emboss=False)
+        if self.ai_enabled and self.ai_expanded:
             ai_box.prop(self, "ai_provider")
             if self.ai_provider == "CUSTOM":
                 ai_box.prop(self, "ai_endpoint")

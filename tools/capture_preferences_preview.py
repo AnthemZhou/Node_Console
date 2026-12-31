@@ -95,6 +95,7 @@ def tick():
             capture = 'preferences-collapsed.png'
         elif step == 8:
             assert 'preferences-collapsed.png' in captured
+            prefs.ai_enabled = True
             prefs.ai_expanded = True
             prefs.ai_provider = 'CLAUDE'
         elif step == 9:

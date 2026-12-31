@@ -46,13 +46,19 @@ class Job:
     def __init__(self, request):
         requests.append(request)
         message = json.loads(request["data"]["messages"][-1]["content"])
-        if len(requests) > 2:
+        if len(requests) == 4:
+            assert len(message["context"]["selected"]) == 2
+            assert len(request["data"]["messages"]) == 2, "A local command leaked into model history"
+            assert "layout" in request["data"]["messages"][0]["content"]
+        elif len(requests) > 2:
             assert not message["context"]["selected"] and not message["context"]["links"]
         else:
             assert message["context"]["selected"]["s1"]["type"] == "GeometryNodeInstanceOnPoints"
         assert "FunctionNodeRandomValue" in message["context"]["available"]
 
     def poll(self):
+        if len(requests) == 4:
+            return {"result": {"answer": "Preview a row.", "layout": {"mode": "ROW", "gap": 80}}}
         if len(requests) == 1:
             return {"result": {"answer": "实例化于点上，将实例放置在输入的每个点上。"}}
         if len(requests) > 2:
@@ -123,7 +129,7 @@ def steps():
     def check_empty():
         x, _, w, h = op._search_field_rect
         assert ui.enabled and ui.switch[0] > x + w
-        assert not {"include", "example", "build"} & ui.controls.keys()
+        assert not {"include", "example", "build", "align"} & ui.controls.keys()
         assert op._panel_rect[3] == h + 2 * nc._scaled(nc.PANEL_PADDING, ui.draw_scale)
         assert ui.controls["send"][2:] == (h, h)
 
@@ -131,10 +137,26 @@ def steps():
         type="MOUSEMOVE", value="NOTHING", x=int(r.x + r.width * 0.81), y=int(r.y + r.height * 0.75)
     )
     yield 0.25
+    assert not addon.preferences.ai_enabled
+    addon.preferences.ai_expanded = True
+    bpy.ops.node.node_console("INVOKE_DEFAULT")
+    yield 0.35
+    op = nc.ACTIVE_CONSOLE_OPERATOR
+    assert op._assistant is None
+    standard_width = op._search_field_rect[2]
+    op._ime_session.receive(4, "实例")
+    yield 0.3
+    assert op._query == "实例" and op._results and not requests
+    capture("ai-disabled")
+    op._finish(bpy.context, {"CANCELLED"})
+    yield 0.2
+    addon.preferences.ai_enabled = True
+    addon.preferences.ai_expanded = False
     bpy.ops.node.node_console("INVOKE_DEFAULT")
     yield 0.4
     op = nc.ACTIVE_CONSOLE_OPERATOR
     ui = op._assistant
+    assert standard_width == op._search_field_rect[2] + nc._scaled(nc.ai_console.SWITCH_SPACE, nc._ui_scale())
     op._ime_session.receive(4, "实例")
     yield 0.3
     assert op._query == "实例" and not requests
@@ -421,7 +443,69 @@ def steps():
     click("clear")
     yield 0.4
     assert not ui.history and "clear" not in ui.controls and ui.scroll_max == 0
-    op._finish(bpy.context, {"CANCELLED"})
+
+    # Exact layout commands work offline; previews never rearrange the source.
+    first, second = restored.nodes
+    first.location, second.location = (110, -100), (-280, 130)
+    first.select = second.select = True
+    restored.nodes.active = first
+    initial = [tuple(n.location) for n in restored.nodes]
+    bpy.ops.ed.undo_push(message="Before layout")
+    nc.ai_console.bpy.app.online_access = False
+    op._ime_session.receive(4, "对齐节点")
+    yield 0.4
+    assert "align" in ui.controls
+    click("align")
+    yield 0.25
+    assert op._query == "Align selected nodes"
+    click("send")
+    yield 0.45
+    assert ui.preview and len(requests) == 3 and not ui.history, ui.error
+    assert len(ui.native.highlighted) == 2 and not ui.native.created
+    assert len({n.location.y for n in ui.native.highlighted}) == 1
+    assert [tuple(n.location) for n in restored.nodes] == initial
+    capture("align-local")
+    click("cancel")
+    yield 0.35
+    assert not ui.preview and [tuple(n.location) for n in restored.nodes] == initial
+    second.location.x += 40
+    click("preview")
+    yield 0.3
+    assert not ui.plan and not ui.preview and ui.error
+    second.location = initial[1]
+    nc.ai_console.bpy.app.online_access = True
+    op._ime_session.receive(4, "Arrange these nodes in a row with a gap of 80")
+    yield 0.35
+    click("send")
+    yield 0.65
+    assert ui.preview and len(requests) == 4, ui.error
+    targets = [tuple(n.location) for n in ui.native.tree.nodes]
+    assert targets[0][0] - targets[1][0] - second.width == 80
+    window.event_simulate(type="RET", value="PRESS")
+    window.event_simulate(type="RET", value="RELEASE")
+    yield 0.35
+    assert nc.ACTIVE_CONSOLE_OPERATOR is None and not ui.timer
+    assert [tuple(n.location) for n in restored.nodes] == targets
+    bpy.ops.ed.undo()
+    yield 0.35
+    restored = bpy.data.node_groups["Node Console AI"]
+    assert [tuple(n.location) for n in restored.nodes] == initial
+    bpy.ops.node.node_console("INVOKE_DEFAULT")
+    yield 0.35
+    op = nc.ACTIVE_CONSOLE_OPERATOR
+    ui = op._assistant
+    click("switch")
+    yield 0.4
+    op._ime_session.receive(4, "左对齐")
+    yield 0.35
+    click("send")
+    yield 0.4
+    assert ui.preview and len(requests) == 4, ui.error
+    addon.preferences.ai_enabled = False
+    yield 0.3
+    assert nc.ACTIVE_CONSOLE_OPERATOR is None and not ui.preview and not ui.timer
+    assert area.spaces.active.edit_tree == restored and [tuple(n.location) for n in restored.nodes] == initial
+    print("AI_OPT_IN_AND_ALIGNMENT_OK", flush=True)
     yield 0.3
     yield from native_checks()
     print("AI_UI_OK", bpy.app.version_string, flush=True)

@@ -55,6 +55,7 @@ RELEASE_HIGHLIGHTS = {
     "1.6.1": "Preferences in six languages",
     "1.6.2": "Faster search and asset caching",
     "1.7.0": "AI chat and node previews",
+    "1.7.1": "Opt-in AI and node alignment",
 }
 PROTECTED_NAMES = {"node_console_settings.json", "node_console_snippets.json"}
 REQUIRED_FILES = {"__init__.py", "node_registry.py", "node_search_aliases.json",

@@ -25,6 +25,18 @@ def _tree(context):
     return context.space_data.edit_tree or context.space_data.node_tree
 
 
+def _local_layout(nc, prompt):
+    # Match complete commands only. Questions and negations belong to the model.
+    command = " ".join(prompt.casefold().split())
+    if command in {"对齐节点", "对齐选中的节点", "自动对齐", "align nodes", "align the selected nodes"}:
+        return "AUTO"
+    for mode, label in ai_graph.LAYOUT_LABELS.items():
+        if command == label.casefold() or any(command == catalog[label].casefold()
+                                              for catalog in nc.UI_TEXT.values() if label in catalog):
+            return mode
+    return None
+
+
 def _model_label(model):
     if model == "claude-sonnet-5-6":
         return "Sonnet 5.6"
@@ -170,6 +182,17 @@ class Assistant:
         self.native = ai_preview.NativePreview(context, tree, self._selected(tree), self.plan, self.positions)
         self._animate(context)
 
+    def _prepare_preview(self, op, context, response):
+        tree = _tree(context)
+        selected = self._selected(tree)
+        self.plan = ai_graph.prepare(tree, selected, self.allowed, response)
+        if self.plan:
+            self.positions = ai_preview.layout(
+                tree, selected, self.plan, context.space_data.cursor_location,
+                context.preferences.system.ui_scale, context.region, op._panel_rect,
+            )
+            self._show_preview(context)
+
     def _conversation(self, tree):
         key = (tree.session_uid, self.destination, self.model, self.include)
         if key != self.chat_key:
@@ -213,7 +236,10 @@ class Assistant:
         op._tag_owner_redraw(context)
 
     def _send(self, op, context):
-        if self.job or not op._query.strip() or getattr(op, "_ime_preedit", ""):
+        if not self.enabled or self.job or not op._query.strip() or getattr(op, "_ime_preedit", ""):
+            return
+        prefs = self.nc._preferences()
+        if not getattr(prefs, "ai_enabled", False):
             return
         self._hide_preview()
         self.plan = None
@@ -224,15 +250,23 @@ class Assistant:
         self.question = op._query.strip()
         self.controls.clear()
         t = self.nc._ui_text
-        if not getattr(bpy.app, "online_access", True):
-            self.error = t("Enable Allow Online Access in Blender Preferences > System")
-            return
-        prefs = self.nc._preferences()
-        if ai_client.destination(prefs) != self.destination:
-            self.error = t("AI provider changed. Reopen Node Console.")
-            return
+        mode = _local_layout(self.nc, self.question)
         try:
-            self.snapshot, self.ids = ai_graph.snapshot(_tree(context), self.include)
+            tree = _tree(context)
+            self.snapshot, self.ids = ai_graph.snapshot(tree, self.include)
+            self.layout_origin = ai_graph.layout_state(tree, ai_graph.selection(tree, self.include))
+            if mode:
+                # A local action does not become part of future API history.
+                self.allowed = ()
+                self._prepare_preview(op, context, {"layout": {"mode": mode}})
+                op._query = self.question = ""
+                return
+            if not getattr(bpy.app, "online_access", True):
+                self.error = t("Enable Allow Online Access in Blender Preferences > System")
+                return
+            if ai_client.destination(prefs) != self.destination:
+                self.error = t("AI provider changed. Reopen Node Console.")
+                return
             self.allowed = ai_graph.catalog(self.nc.NODE_SEARCH_ENTRIES)
             data = ai_client.request_data(
                 self.destination[1],
@@ -245,15 +279,22 @@ class Assistant:
             )
             self.job = ai_client.RequestJob(data)
             op._query = ""
-        except ValueError as exc:
-            self.error = t(str(exc)) if str(exc) in self.nc.UI_TEXT["zh"] else t("Invalid AI endpoint")
-        except (OSError, RuntimeError):
-            self.error = t("AI connection failed")
+        except (ValueError, KeyError, TypeError, RuntimeError, ReferenceError, AttributeError, OverflowError, OSError) as exc:
+            self.plan = None
+            if str(exc) in self.nc.UI_TEXT["zh"]:
+                self.error = t(str(exc))
+            elif mode:
+                self.error = t("Invalid node plan")
+            else:
+                self.error = t("Invalid AI endpoint" if isinstance(exc, ValueError) else "AI connection failed")
 
     def _selected(self, tree):
         if ai_graph.snapshot(tree, self.include) != (self.snapshot, self.ids):
             raise ValueError("Selection changed")
-        return ai_graph.selection(tree, self.include)
+        selected = ai_graph.selection(tree, self.include)
+        if self.plan and "layout" in self.plan and ai_graph.layout_state(tree, selected) != self.layout_origin:
+            raise ValueError("Selection changed")
+        return selected
 
     def tick(self, op, context):
         if self.plan:
@@ -281,27 +322,15 @@ class Assistant:
             self.error = t(result["error"])
         else:
             try:
-                tree = _tree(context)
-                selected = self._selected(tree)
                 response = result["result"]
-                self.plan = ai_graph.prepare(tree, selected, self.allowed, response)
+                self._prepare_preview(op, context, response)
                 self.answer = response.get("answer", "").strip()[:4000]
                 self.history.append((self.question, self.answer))
                 del self.history[:-50]
-                if self.plan:
-                    self.positions = ai_preview.layout(
-                        tree,
-                        selected,
-                        self.plan,
-                        context.space_data.cursor_location,
-                        context.preferences.system.ui_scale,
-                        context.region,
-                        op._panel_rect,
-                    )
-                    self._show_preview(context)
-            except (KeyError, TypeError, ValueError, RuntimeError, AttributeError, OverflowError) as exc:
+            except (KeyError, TypeError, ValueError, RuntimeError, AttributeError, OverflowError, ReferenceError) as exc:
                 self.plan = None
-                self.error = t("Selection changed" if str(exc) == "Selection changed" else "Invalid node plan")
+                self.error = t(str(exc) if str(exc) in {"Selection changed", ai_graph.LAYOUT_SELECTION_ERROR}
+                               else "Invalid node plan")
         if self.error and not op._query and not getattr(op, "_ime_preedit", ""):
             op._query = self.question
 
@@ -365,6 +394,8 @@ class Assistant:
                 return op._finish(context, {"FINISHED"})
         elif action == "example":
             op._query = self.nc._ui_text("Explain the selected nodes")
+        elif action == "align":
+            op._query = self.nc._ui_text(ai_graph.LAYOUT_LABELS["AUTO"])
         elif action == "build":
             op._query = self.nc._ui_text("Create a random scale from 0.5 to 1.5 and connect it to Scale")
         self.controls.clear()
@@ -692,7 +723,14 @@ class Assistant:
         chat_left, chat_right = left + 2 * s, right - 2 * s
         chat, total = self._chat_layout(detail, active, max(1, chat_right - chat_left), query_size, chat_row, s)
         header = bar_h + 5 * s
-        suggestions = 0 if chat or self.compact else (2 if tree.bl_idname == "GeometryNodeTree" else 1)
+        examples = []
+        if not chat and not self.compact:
+            examples.append(("example", "Explain the selected nodes"))
+            if sum(map(ai_graph.can_arrange, selected)) >= 2:
+                examples.append(("align", ai_graph.LAYOUT_LABELS["AUTO"]))
+            if tree.bl_idname == "GeometryNodeTree":
+                examples.append(("build", "Create a random scale from 0.5 to 1.5 and connect it to Scale"))
+        suggestions = len(examples)
         # Near the lower edge drop optional hints before moving the input anchor.
         suggestions = min(suggestions, max(0, int((first_y - field_extra - header - pad - 1) / row)))
         footer = 0 if self.compact else (header + suggestions * row if suggestions else bar_h)
@@ -778,10 +816,7 @@ class Assistant:
                        (left, y - bar_h, right - left, bar_h), nc.MUTED_TEXT_COLOR, True)
             if suggestions:
                 nc._draw_rect(left, y - bar_h, right - left, 1, nc.BORDER_COLOR)
-                for i, (key, msg) in enumerate((
-                    ("example", "Explain the selected nodes"),
-                    ("build", "Create a random scale from 0.5 to 1.5 and connect it to Scale"),
-                )):
+                for i, (key, msg) in enumerate(examples):
                     if i < suggestions and body_h + 0.5 >= header + (i + 1) * row:
                         button(key, t(msg), (left, y - header - (i + 1) * row, right - left, row),
                                nc.TEXT_COLOR, True)
@@ -793,7 +828,10 @@ class Assistant:
                 button("apply", t("Apply"), (right - aw, by, aw, 22 * s), ACCENT)
                 button("cancel", t("Cancel"), (right - aw - cw, by, cw, 22 * s))
                 nodes, links = len(self.plan["ghosts"]), len(self.plan["routes"])
-                if nc._ui_language() == "en":
+                if "layout" in self.plan:
+                    action = t(ai_graph.LAYOUT_LABELS[self.plan["layout"]["mode"]])
+                    caption = t("Preview: {action} ({count})").format(action=action, count=len(self.positions))
+                elif nc._ui_language() == "en":
                     caption = f"Preview: {nodes} {'node' if nodes == 1 else 'nodes'}, {links} {'link' if links == 1 else 'links'}"
                 else:
                     caption = t("Preview: {nodes} nodes, {links} links").format(nodes=nodes, links=links)

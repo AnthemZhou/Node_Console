@@ -3,26 +3,29 @@
 <img width="1920" height="600" alt="节点控制台 02" src="https://github.com/user-attachments/assets/c0468802-5677-4372-92f9-28a31d0f6dd7" />
 
 ![Blender](https://img.shields.io/badge/Blender-5.1.2%20%7C%205.2.2%20LTS%20%7C%205.3.0-f5792a?logo=blender&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.7.0-blue)
+![Version](https://img.shields.io/badge/version-1.7.1-blue)
 ![Category](https://img.shields.io/badge/category-Node%20Editor-555)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 
 作者：Anthem  
-版本：1.7.0
+版本：1.7.1
 
-[下载 / Download](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.0) · [版本记录 / Releases](https://github.com/AnthemZhou/Node_Console/releases) · [Issues](https://github.com/AnthemZhou/Node_Console/issues)
+[下载 / Download](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.1) · [版本记录 / Releases](https://github.com/AnthemZhou/Node_Console/releases) · [Issues](https://github.com/AnthemZhou/Node_Console/issues)
 
-## AI 助手 / AI Assistant
+## AI 助手 / AI Assistant (Beta)
 
-AI 是可选功能。普通 `Shift + A` 搜索不会调用模型。点击右侧 **AI** 可切换模式，只有点「发送」或按回车才向指定接口发起请求。
+默认关闭。在 **偏好设置 → 插件 → Node Console → 启用 AI 助手（Beta）** 勾选后，重新按 `Shift + A` 才会出现 AI 按钮。它和「接受 Beta 测试版本」相互独立。普通搜索和模式切换均不会调用模型。
 
 1. 在偏好设置 → 插件 → Node Console → AI，选择 **OpenAI、Claude 或 DeepSeek**，填入对应的 API 密钥即可。预设已包含接口地址和默认模型，可自行改为账号可用的模型（多个用英文逗号分隔）。选择「其他」时，填写兼容 Chat Completions 且支持 JSON 对象回复的完整接口地址和模型名。本机 localhost 接口允许 HTTP 和空密钥。密钥仅在本次会话中保留，按服务商和地址隔离；仅 OpenAI 预设可以使用环境变量 `OPENAI_API_KEY`。
 2. 按 `Shift + A` → AI，切换模式会保留输入。可以问「解释一下选中的节点」，或选中「实例化于点上」后输入「生成 0.5 到 1.5 的随机值，接到缩放」。拖动放大镜或面板空白处可移动窗口。发送内容包括提示词、最近三轮问答、当前编辑器可用节点类型和引用的节点数据，不上传整个工程。输入时点击已选节点行可取消引用。
 3. 顶部渐隐表示上方还有消息。使用滚轮、触控板或拖动右侧滚动条查看历史，右上角 × 清空当前对话。记录只留在本次 Blender 会话中，按节点树、服务商、模型和是否引用选区分开，最多保留 12 个对话，每个 50 轮。
-4. 预览使用 Blender 原生节点树的临时副本，新增节点带流动轮廓。点击「应用」或在输入框为空时按回车，才把方案写入原树并选中新节点。可以用 Blender 原生撤销。Esc 停止请求、取消预览或退回搜索。模型不能执行脚本、删除节点或覆盖已连接的输入。
+4. **排列节点**：选中 2 至 16 个节点，在 AI 模式输入 `对齐节点`、`左对齐`、`排成一行`、`排成一列`、`水平等距分布` 或 `垂直等距分布`，按回车即可本地预览。这些完整指令不需要密钥，不加入模型对话。自由描述（如「排成一行，间距 80」）需要模型。对齐以选中的活动节点为基准，框和转接点不参与排列。排列不会改动接线。
+5. 预览使用 Blender 原生节点树的临时副本，参与预览的节点带流动轮廓。点击「应用」或在输入框为空时按回车，才把方案写入原树。可以用 Blender 原生撤销。Esc 停止请求、取消预览或退回搜索。模型不能执行脚本、删除节点或覆盖已连接的输入。
 
-AI is optional. Ordinary searches and switching modes send no model requests. In Preferences → Node Console → AI, choose OpenAI, Claude or DeepSeek and enter a session key. For another provider choose Other and enter a full Chat Completions URL and model IDs. Only Send or Enter with a prompt submits your prompt, up to three recent turns, node type list and referenced socket data. Disable selection to omit node references. Scroll above the prompt to review session history, or drag the magnifier to move the panel. Preview uses a temporary native graph. Click Apply or press Enter with an empty prompt to commit; Esc cancels the preview.
+AI is off by default. Turn on **Preferences → Node Console → Enable AI assistant (Beta)** and reopen `Shift + A`. This is separate from accepting Beta updates. Ordinary searches and switching modes send no model requests. For online requests choose OpenAI, Claude or DeepSeek and enter a session key. For another provider choose Other and enter a full Chat Completions URL and model IDs. Only sending a model request shares your prompt, up to three recent turns, node type list and referenced socket data. Disable selection to omit node references. Scroll above the prompt to review session history, or drag the magnifier to move the panel.
+
+Select 2–16 nodes and try `Align selected nodes`, `Align left`, `Arrange in a row`, `Arrange in a column` or `Distribute horizontally` in AI mode. These exact commands preview locally without an API key or model history. Free-form instructions use the model. Alignment uses the selected active node as reference, skips frames and reroutes, and preserves links. Click Apply or press Enter with an empty prompt to commit; Esc cancels the preview.
 
 ## Languages / 语言
 
@@ -43,7 +46,7 @@ Node Console replaces `Shift + A` in Blender's Geometry, Shader and Compositor n
 
 ### Install
 
-1. Download [Node_Console_1.7.0.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.7.0/Node_Console_1.7.0.zip), not GitHub's automatically generated Source code archives.
+1. Download [Node_Console_1.7.1.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.7.1/Node_Console_1.7.1.zip), not GitHub's automatically generated Source code archives.
 2. Open Blender's `Edit > Preferences > Add-ons` and choose installation from disk.
 3. Select the ZIP and enable `Node Console`.
 
@@ -118,7 +121,7 @@ Node Console は Blender のノード検索アドオンです。ジオメトリ�
 
 ### インストールと言語設定
 
-1. [リリースページ](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.0)から `Node_Console_1.7.0.zip` をダウンロードし、Blender の環境設定からインストールして有効にします。Source code ZIP は使いません。
+1. [リリースページ](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.1)から `Node_Console_1.7.1.zip` をダウンロードし、Blender の環境設定からインストールして有効にします。Source code ZIP は使いません。
 2. `Node Language` を `日本語` にします。`Search Result Display` で英語のみ、日本語のみ、または両方の表示順を選べます。英語だけで検索・表示したい場合は `Node Language` を `English` にします。
 
 ### 検索と操作
@@ -129,7 +132,9 @@ Node Console は Blender のノード検索アドオンです。ジオメトリ�
 - 結果を右クリックしてお気に入りやショートカットを登録します。検索欄が空のときのショートカット行はドラッグで並べ替えでき、順序はエディターごとに保存されます。
 - 設定では検索欄の大きさ、幅、カテゴリの色表示、各ショートカットを変更できます。アセットライブラリを変更したら `Refresh Asset Index` で更新します。
 
-### AI アシスタント（任意）
+### AI アシスタント（ベータ）
+
+初期設定ではオフです。環境設定の Node Console で「AI アシスタントを有効化（ベータ）」をオンにします。ノードを 2～16 個選択し、AI モードで `選択ノードを整列` と入力すると、API キーなしで配置をプレビューできます。
 
 環境設定の Node Console → AI で接続先と API キーを設定し、`Shift + A` → AI で質問やノードの作成を依頼します。送信時のみ、入力内容、直近最大 3 往復の会話、ノードの種類、参照中の選択データを送ります。プレビューを確認し、入力欄が空の状態で Enter を押すと適用、Esc でキャンセルできます。
 
@@ -154,7 +159,7 @@ Node Console은 Blender의 지오메트리, 셰이더, 컴포지터 노드 편�
 
 ### 설치와 언어 설정
 
-1. [릴리스 페이지](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.0)에서 `Node_Console_1.7.0.zip`을 받아 Blender 환경설정에서 설치하고 활성화합니다. Source code ZIP은 사용하지 않습니다.
+1. [릴리스 페이지](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.1)에서 `Node_Console_1.7.1.zip`을 받아 Blender 환경설정에서 설치하고 활성화합니다. Source code ZIP은 사용하지 않습니다.
 2. `Node Language`를 `한국어`로 선택합니다. `Search Result Display`에서 영어만, 한국어만 또는 두 언어의 표시 순서를 선택할 수 있습니다. 영어로만 검색하고 표시하려면 `Node Language`를 `English`로 선택합니다.
 
 ### 검색과 조작
@@ -165,7 +170,9 @@ Node Console은 Blender의 지오메트리, 셰이더, 컴포지터 노드 편�
 - 결과를 우클릭해 즐겨찾기나 바로가기를 추가합니다. 검색어가 없을 때 나타나는 바로가기 행은 드래그로 정렬하며, 순서는 편집기별로 저장됩니다.
 - 환경설정에서 검색창 크기와 너비, 범주 색상, 각 단축키를 바꿀 수 있습니다. 에셋 라이브러리를 변경하면 `Refresh Asset Index`로 갱신합니다.
 
-### AI 도우미(선택 사항)
+### AI 도우미(베타)
+
+기본값은 꺼짐입니다. 환경설정의 Node Console에서 ‘AI 도우미 사용(베타)’을 켜세요. 노드 2~16개를 선택하고 AI 모드에서 `선택한 노드 정렬`을 입력하면 API 키 없이 배치를 미리 볼 수 있습니다.
 
 환경설정의 Node Console → AI에서 서비스와 API 키를 설정한 후 `Shift + A` → AI에서 질문하거나 노드 생성을 요청하세요. 전송할 때만 입력 내용, 최근 대화 최대 3쌍, 노드 유형 및 참조 중인 선택 항목 데이터가 전송됩니다. 미리보기에서 입력란이 비어 있을 때 Enter로 적용하거나 Esc로 취소하세요.
 
@@ -190,7 +197,7 @@ Node Console помогает искать и добавлять узлы в р�
 
 ### Установка и язык
 
-1. Скачайте `Node_Console_1.7.0.zip` со [страницы релиза](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.0), установите через настройки Blender и включите Node Console. Не используйте архив Source code.
+1. Скачайте `Node_Console_1.7.1.zip` со [страницы релиза](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.1), установите через настройки Blender и включите Node Console. Не используйте архив Source code.
 2. В `Node Language` выберите `Русский`. Параметр `Search Result Display` задаёт английские, русские или двуязычные названия и их порядок. Для поиска только на английском выберите `English` в `Node Language`.
 
 ### Поиск и работа с узлами
@@ -201,7 +208,9 @@ Node Console помогает искать и добавлять узлы в р�
 - В настройках можно менять размер и ширину поиска, цвета категорий и сочетания клавиш. После изменения библиотек ресурсов используйте `Refresh Asset Index`.
 - При использовании IME результаты меняются после подтверждения текста, а не при выборе кандидата. Обычный ввод обновляет поиск сразу.
 
-### ИИ-помощник (по желанию)
+### ИИ-помощник (бета)
+
+По умолчанию выключен. В настройках Node Console отметьте «Включить ИИ-помощника (бета)». Выберите от 2 до 16 узлов и введите в режиме ИИ `Выровнять выбранные узлы`, чтобы увидеть результат без ключа API.
 
 В настройках Node Console → AI выберите сервис и укажите ключ API. Нажмите `Shift + A` → AI, чтобы задать вопрос или предложить схему узлов. Только при отправке запроса сервис получает его текст, до трёх предыдущих пар вопросов и ответов, типы узлов и данные выделения, если оно используется. В режиме предпросмотра нажмите Enter при пустом поле ввода для применения или Esc для отмены.
 
@@ -226,7 +235,7 @@ Node Console facilita la búsqueda y creación de nodos en los editores de geome
 
 ### Instalación e idioma
 
-1. Descarga `Node_Console_1.7.0.zip` desde la [página de la versión](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.0), instálalo desde las preferencias de Blender y activa Node Console. No uses los archivos Source code.
+1. Descarga `Node_Console_1.7.1.zip` desde la [página de la versión](https://github.com/AnthemZhou/Node_Console/releases/tag/v1.7.1), instálalo desde las preferencias de Blender y activa Node Console. No uses los archivos Source code.
 2. Selecciona `Español` en `Node Language`. `Search Result Display` permite mostrar inglés, español o ambos idiomas en el orden que prefieras. Para buscar solo en inglés, selecciona `English` en `Node Language`.
 
 ### Búsqueda y uso
@@ -237,7 +246,9 @@ Node Console facilita la búsqueda y creación de nodos en los editores de geome
 - En las preferencias puedes ajustar tamaño, anchura, colores de categoría y atajos. Usa `Refresh Asset Index` después de cambiar las bibliotecas de recursos.
 - Al utilizar un IME, los resultados se actualizan al confirmar el texto, no al elegir candidatos. La escritura directa sigue buscando en tiempo real.
 
-### Asistente de IA (opcional)
+### Asistente de IA (beta)
+
+Está desactivado por defecto. Marca «Activar asistente de IA (beta)» en las preferencias de Node Console. Selecciona entre 2 y 16 nodos y escribe `Alinear nodos seleccionados` en el modo de IA para ver una vista previa local sin clave de API.
 
 En Preferencias → Node Console → AI, elige el proveedor e introduce la clave de API. Pulsa `Shift + A` → AI para preguntar o solicitar nodos. Solo al enviar se comparten el mensaje, hasta tres intercambios previos, los tipos de nodo y los datos de la selección si se usa como referencia. Con el campo vacío, pulsa Intro para aplicar la vista previa o Esc para cancelarla.
 
@@ -271,7 +282,7 @@ Node Console 是一个 Blender 节点搜索增强插件。在几何、材质和�
 
 ### 安装
 
-1. 下载 [Node_Console_1.7.0.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.7.0/Node_Console_1.7.0.zip)，不要使用 GitHub 自动生成的 Source code 压缩包。
+1. 下载 [Node_Console_1.7.1.zip](https://github.com/AnthemZhou/Node_Console/releases/download/v1.7.1/Node_Console_1.7.1.zip)，不要使用 GitHub 自动生成的 Source code 压缩包。
 2. 打开 Blender 的 `编辑 > 偏好设置 > 插件`，选择从磁盘安装。
 3. 选择 ZIP 文件并启用 `Node Console`。
 
