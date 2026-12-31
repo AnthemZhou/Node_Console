@@ -138,7 +138,6 @@ def steps():
     )
     yield 0.25
     assert not addon.preferences.ai_enabled
-    addon.preferences.ai_expanded = True
     bpy.ops.node.node_console("INVOKE_DEFAULT")
     yield 0.35
     op = nc.ACTIVE_CONSOLE_OPERATOR
@@ -151,7 +150,6 @@ def steps():
     op._finish(bpy.context, {"CANCELLED"})
     yield 0.2
     addon.preferences.ai_enabled = True
-    addon.preferences.ai_expanded = False
     bpy.ops.node.node_console("INVOKE_DEFAULT")
     yield 0.4
     op = nc.ACTIVE_CONSOLE_OPERATOR

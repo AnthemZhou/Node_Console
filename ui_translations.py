@@ -207,6 +207,7 @@ DETAILS = {
     'Faster search and asset caching': ('搜索与资产缓存性能优化', '検索とアセットキャッシュの高速化', '검색 및 에셋 캐싱 속도 개선', 'Ускорение поиска и кэширования ассетов', 'Búsqueda y caché de recursos más rápidas'),
     'AI chat and node previews': ('AI 对话与节点预览', 'AI チャットとノードプレビュー', 'AI 채팅 및 노드 미리보기', 'Чат с ИИ и предпросмотр узлов', 'Chat con IA y vista previa de nodos'),
     'Opt-in AI and node alignment': ('AI 默认关闭与节点对齐', 'AI の任意有効化とノード整列', 'AI 선택 활성화 및 노드 정렬', 'ИИ по выбору и выравнивание узлов', 'IA opcional y alineación de nodos'),
+    'Simplified preferences': ('偏好设置精简', '設定画面を簡素化', '환경설정 간소화', 'Упрощённые настройки', 'Preferencias simplificadas'),
     ADDON_DESCRIPTION: ('支持多语言检索和收藏优先的自定义节点搜索面板。', '多言語検索とお気に入りの優先表示に対応したノード検索パネル。', '다국어 검색과 즐겨찾기 우선 표시를 지원하는 노드 검색 패널.', 'Панель поиска узлов с поддержкой разных языков и приоритетом избранного.', 'Buscador de nodos multilingüe con prioridad para los favoritos.'),
     'Snippet category: {category}': ('组合点类目：{category}', 'スニペットのカテゴリ: {category}', '스니펫 범주: {category}', 'Категория сниппета: {category}', 'Categoría del fragmento: {category}'),
     'Reset Size': ('恢复默认大小', 'サイズをリセット', '크기 초기화', 'Сбросить масштаб', 'Restablecer escala'),

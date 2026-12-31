@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.2
+
+<!-- node-console-summary: {"zh":"偏好设置精简","en":"Simplified preferences","ja":"設定画面を簡素化","ko":"환경설정 간소화","ru":"Упрощённые настройки","es":"Preferencias simplificadas"} -->
+
+### 中文
+
+- 精简偏好设置底部的可选功能。默认只显示「启用 AI 助手（Beta）」复选框，不再单独显示边框和折叠箭头。
+- 勾选即可展开服务商、模型和密钥设置。取消勾选会收起设置，保留已有配置，密钥仍仅在当前 Blender 会话中有效。升级会沿用原来的开关状态。
+
+### English
+
+- Simplified the bottom of Node Console preferences. By default, only the “Enable AI assistant (Beta)” checkbox is visible, without a separate panel or disclosure arrow.
+- Check the box to show provider, model and API key settings. Unchecking it hides those fields without clearing the configuration. API keys remain session-only. Upgrading preserves your existing on/off choice.
+
 ## 1.7.1
 
 <!-- node-console-summary: {"zh":"AI 默认关闭与节点对齐","en":"Opt-in AI and node alignment","ja":"AI の任意有効化とノード整列","ko":"AI 선택 활성화 및 노드 정렬","ru":"ИИ по выбору и выравнивание узлов","es":"IA opcional y alineación de nodos"} -->

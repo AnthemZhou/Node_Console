@@ -33,13 +33,13 @@ from . import ui_translations
 from . import ai_client, ai_graph, ai_preview, ai_console
 
 
-ADDON_VERSION = "1.7.1"
+ADDON_VERSION = "1.7.2"
 
 
 bl_info = {
     "name": "Node Console",
     "author": "Anthem",
-    "version": (1, 7, 1),
+    "version": (1, 7, 2),
     "blender": (5, 1, 2),
     "location": "Node Editor > Shift A",
     "description": "Language-independent custom node launcher with favorite boosting.",
@@ -6603,7 +6603,6 @@ def _ai_enabled_changed(prefs, context):
         return
     _update_settings({"ai_enabled": prefs.ai_enabled})
     if prefs.ai_enabled:
-        prefs.ai_expanded = True
         return
     op = ACTIVE_CONSOLE_OPERATOR
     if op and op._assistant:
@@ -6640,7 +6639,6 @@ class ENS_AddonPreferences(AddonPreferences):
         description="Show the AI button in Node Console. Independent of Beta updates",
         translation_context=ui_translations.CONTEXT,
     )
-    ai_expanded: BoolProperty(name="AI", default=True, translation_context=ui_translations.CONTEXT)
     ai_provider: EnumProperty(name="Provider", translation_context=ui_translations.CONTEXT,
                               items=(("OPENAI", "OpenAI", ""), ("CLAUDE", "Claude", ""),
                                      ("DEEPSEEK", "DeepSeek", ""), ("CUSTOM", "Other", "")),
@@ -7057,12 +7055,9 @@ class ENS_AddonPreferences(AddonPreferences):
         library_path_row.label(text=str(_snippets_path()))
         library_box.prop(self, "snippet_library_path", text=_ui_text("Snippet Library File"))
 
-        ai_box = layout.box()
-        ai_header = ai_box.row(align=True)
-        ai_header.prop(self, "ai_enabled")
+        layout.prop(self, "ai_enabled")
         if self.ai_enabled:
-            ai_header.prop(self, "ai_expanded", text="", icon="TRIA_DOWN" if self.ai_expanded else "TRIA_RIGHT", emboss=False)
-        if self.ai_enabled and self.ai_expanded:
+            ai_box = layout.box()
             ai_box.prop(self, "ai_provider")
             if self.ai_provider == "CUSTOM":
                 ai_box.prop(self, "ai_endpoint")

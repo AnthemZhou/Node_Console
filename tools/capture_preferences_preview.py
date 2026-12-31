@@ -96,7 +96,6 @@ def tick():
         elif step == 8:
             assert 'preferences-collapsed.png' in captured
             prefs.ai_enabled = True
-            prefs.ai_expanded = True
             prefs.ai_provider = 'CLAUDE'
         elif step == 9:
             bpy.ops.view2d.scroll_down(page=True)

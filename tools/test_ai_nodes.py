@@ -191,7 +191,6 @@ for mode, label in graph.LAYOUT_LABELS.items():
 assert not nc.ai_console._local_layout(nc, "不要对齐节点，只解释一下")
 assert not nc.ai_console._local_layout(nc, "How do I align nodes?")
 assert not prefs.ai_enabled
-prefs.ai_expanded = True
 prefs.accept_beta_updates = True
 assert not prefs.ai_enabled
 prefs.ai_enabled = True
@@ -202,6 +201,9 @@ prefs.ai_enabled = True
 assert client.destination(prefs) == ("OPENAI", client.DEFAULT_URL)
 prefs.ai_key = "fake-session-key"
 assert "fake-session-key" not in json.dumps(nc._load_settings())
+prefs.ai_enabled = False
+prefs.ai_enabled = True
+assert prefs.ai_provider == "OPENAI" and prefs.ai_key == "fake-session-key"
 for provider in ("CLAUDE", "DEEPSEEK"):
     prefs.ai_provider = provider
     assert not prefs.ai_key and client.destination(prefs) == (provider, client.ENDPOINTS[provider])
