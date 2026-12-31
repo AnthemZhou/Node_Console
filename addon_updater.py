@@ -54,6 +54,7 @@ RELEASE_HIGHLIGHTS = {
     "1.6.0": "Blender 5.3 node support",
     "1.6.1": "Preferences in six languages",
     "1.6.2": "Faster search and asset caching",
+    "1.7.0": "AI chat and node previews",
 }
 PROTECTED_NAMES = {"node_console_settings.json", "node_console_snippets.json"}
 REQUIRED_FILES = {"__init__.py", "node_registry.py", "node_search_aliases.json",
@@ -162,7 +163,7 @@ def _release_summary(body):
     if not isinstance(values, dict):
         return {}
     summary = {}
-    for language, limit in (("en", 72), ("zh", 32)):
+    for language, limit in (("en", 72), ("zh", 32), ("ja", 40), ("ko", 40), ("ru", 72), ("es", 72)):
         value = values.get(language)
         if isinstance(value, str):
             value = value.strip()

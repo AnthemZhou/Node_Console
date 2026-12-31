@@ -23,21 +23,23 @@ from bpy.types import AddonPreferences, Operator, SpaceNodeEditor
 from gpu_extras.batch import batch_for_shader
 
 # Blender may reload only this file when an installed add-on is re-enabled.
-for _child_name in ("addon_reloader", "addon_updater", "search_language", "ui_translations", "node_registry", "native_search", "pinyin_search", "node_menu_search", "json_store", "ime_input"):
+for _child_name in ("addon_reloader", "addon_updater", "search_language", "ui_translations", "node_registry", "native_search", "pinyin_search", "node_menu_search", "json_store", "ime_input",
+                    "ai_client", "ai_graph", "ai_preview", "ai_console"):
     if _child_name in globals():
         importlib.reload(globals()[_child_name])
 from . import addon_reloader, addon_updater, node_registry, json_store
 from . import native_search, node_menu_search, search_language, pinyin_search
 from . import ui_translations
+from . import ai_client, ai_graph, ai_preview, ai_console
 
 
-ADDON_VERSION = "1.6.2"
+ADDON_VERSION = "1.7.0"
 
 
 bl_info = {
     "name": "Node Console",
     "author": "Anthem",
-    "version": (1, 6, 2),
+    "version": (1, 7, 0),
     "blender": (5, 1, 2),
     "location": "Node Editor > Shift A",
     "description": "Language-independent custom node launcher with favorite boosting.",
@@ -1455,6 +1457,12 @@ def _load_preferences_from_settings():
         data["category_color_mode"] = "BLOCK" if data.get("show_category_color_tags") else "OFF"
     PREFERENCES_LOADING = True
     try:
+        # Keep custom URLs from earlier AI previews on their original provider.
+        if (not prefs.is_property_set("ai_provider") and prefs.ai_endpoint.strip()
+                and prefs.ai_endpoint.strip() != ai_client.DEFAULT_URL):
+            prefs.ai_provider = "CUSTOM"
+            prefs.ai_custom_models = prefs.ai_models
+            prefs.ai_models = ai_client.DEFAULT_MODEL
         # Old display preferences imply the original Chinese secondary language.
         # Only a fresh installation follows Blender's current interface locale.
         if "search_language" not in data and not prefs.is_property_set("search_language"):
@@ -4683,6 +4691,27 @@ def _draw_label_text(label: str, x: float, y: float, max_width: float, size: int
     _draw_text(secondary_text, secondary_x, y, size, secondary_color)
 
 
+def _draw_input_icon(x, y, height, scale):
+    icon_y = y + (height - _scaled(13, scale)) / 2
+    _draw_text("⌕", x + _scaled(10, scale), icon_y, _scaled(20, scale), MUTED_TEXT_COLOR)
+    return x + _scaled(32, scale)
+
+
+def _input_text_metrics(display_query: str, y: float, height: float, scale: float):
+    size = _scaled(13, scale)
+    baseline = y + (height - size) / 2 + _scaled(1, scale)
+    # Both composers share the same platform-specific CJK and Latin calibration.
+    if display_query:
+        baseline += 2 * _scaled(1, scale)
+        if re.search(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]", display_query):
+            baseline -= _scaled(2, scale)
+            if sys.platform == "win32":
+                baseline += 2 * _scaled(1, scale)
+        elif sys.platform == "darwin" and display_query.isascii():
+            baseline -= 2 * _scaled(1, scale)
+    return size, baseline
+
+
 def _draw_centered_text(text: str, x: float, y: float, width: float, height: float, size: int, color: tuple[float, float, float, float]):
     blf.size(FONT_ID, size)
     text_width, text_height = blf.dimensions(FONT_ID, text)
@@ -4750,6 +4779,7 @@ class ENS_AddNodeByEnglishSearch(Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     _draw_handler = None
+    _assistant = None
     _query = ""
     _selected_index = 0
     _results: list[NodeSearchEntry] = []
@@ -4828,6 +4858,8 @@ class ENS_AddNodeByEnglishSearch(Operator):
         self._selected_index = max(0, min(self._selected_index, len(self._results) - 1))
 
     def _refresh_query_results(self):
+        if self._assistant and self._assistant.enabled:
+            return
         self._shortcut_row_offsets = {}
         self._selected_index = 0
         self._scroll_offset = 0
@@ -5006,7 +5038,9 @@ class ENS_AddNodeByEnglishSearch(Operator):
             return False
         tree = getattr(context.space_data, "edit_tree", None) or getattr(context.space_data, "node_tree", None) if context.space_data else None
         if self._owner_tree and (not tree or tree.as_pointer() != self._owner_tree):
-            return False
+            assistant = self._assistant
+            return bool(assistant and assistant.preview and assistant.native.tree == tree
+                        and assistant.native.source.as_pointer() == self._owner_tree)
         return True
 
     def _tag_owner_redraw(self, context):
@@ -5015,6 +5049,9 @@ class ENS_AddNodeByEnglishSearch(Operator):
 
     def _finish(self, context, result):
         global ACTIVE_CONSOLE_OPERATOR
+        if self._assistant:
+            self._assistant.stop(context)
+            self._assistant = None
         if self._draw_handler is not None:
             SpaceNodeEditor.draw_handler_remove(self._draw_handler, "WINDOW")
             self._draw_handler = None
@@ -5392,6 +5429,7 @@ class ENS_AddNodeByEnglishSearch(Operator):
         self._resize_handle_hover = False
         self._resize_live_width = None
         self._snippet_mode = False
+        self._assistant = ai_console.Assistant(sys.modules[__name__])
         self._refresh_results()
         self._draw_handler = SpaceNodeEditor.draw_handler_add(self._draw_callback, (context,), "WINDOW", "POST_PIXEL")
         self._timer = context.window_manager.event_timer_add(0.2, window=context.window)
@@ -5403,6 +5441,8 @@ class ENS_AddNodeByEnglishSearch(Operator):
         if ACTIVE_CONSOLE_OPERATOR is not self:
             return self._finish(context, {"CANCELLED"})
         if not self._owns_context(context):
+            if self._assistant and self._assistant.enabled:
+                return self._finish(context, {"CANCELLED"})
             if self._shortcut_press_identifier is not None or self._shortcut_animation_timer is not None:
                 self._reset_shortcut_drag(context)
                 self._refresh_results()
@@ -5413,6 +5453,8 @@ class ENS_AddNodeByEnglishSearch(Operator):
             return {"PASS_THROUGH"}
 
         if event.type == "TIMER":
+            if self._assistant:
+                self._assistant.tick(self, context)
             if self._shortcut_animation_timer is not None:
                 self._step_shortcut_animation(context)
             self._shortcut_drag_timer()
@@ -5465,6 +5507,11 @@ class ENS_AddNodeByEnglishSearch(Operator):
                     return self._finish(context, {"FINISHED"})
 
             return {"RUNNING_MODAL"}
+
+        if self._assistant and self._context_menu_kind is None:
+            outcome = self._assistant.modal(self, context, event)
+            if outcome is not None:
+                return outcome
 
         if event.value == "PRESS" and event.type == "V" and (event.ctrl or event.oskey):
             clipboard = getattr(context.window_manager, "clipboard", "")
@@ -5667,6 +5714,13 @@ class ENS_AddNodeByEnglishSearch(Operator):
     def _draw_callback(self, context):
         if ACTIVE_CONSOLE_OPERATOR is not self or not self._owns_context(context):
             return
+        if not context.region:
+            return
+        self._draw_panel(context)
+        if self._assistant and self._context_menu_kind is None:
+            self._assistant.draw_switch(self, _ui_scale())
+
+    def _draw_panel(self, context):
         region = context.region
         if not region:
             return
@@ -5677,7 +5731,18 @@ class ENS_AddNodeByEnglishSearch(Operator):
         row_height = _scaled(ROW_HEIGHT, scale)
         gap = _scaled(6, scale)
         radius = _scaled(5, scale)
-        width = min(_scaled(self._console_width_for_draw(), scale), region.width - _scaled(12, scale))
+        # Overlapping tool shelves and the N sidebar are inside WINDOW's pixel bounds.
+        left_bound, right_bound = 0, region.width
+        for pane in getattr(getattr(context, "area", None), "regions", ()):
+            if pane.width <= 1:
+                continue
+            if pane.type == "UI" and pane.x > region.x:
+                right_bound = min(right_bound, pane.x - region.x)
+            elif pane.type == "TOOLS":
+                left_bound = max(left_bound, pane.x + pane.width - region.x)
+        if right_bound - left_bound < 160:
+            left_bound, right_bound = 0, region.width
+        width = min(_scaled(self._console_width_for_draw(), scale), right_bound - left_bound - _scaled(12, scale))
         has_query = bool(_normalize(self._search_query())) or self._snippet_mode
         search_width = width - padding * 2
         resize_gutter_width = max(_scaled(2, scale), 3)
@@ -5689,10 +5754,18 @@ class ENS_AddNodeByEnglishSearch(Operator):
         if self._search_y is None:
             self._search_y = self._anchor_y - search_height / 2
 
-        x = min(max(1, self._panel_x), max(1, region.width - width - 1))
+        x = min(max(left_bound + 1, self._panel_x), max(left_bound + 1, right_bound - width - 1))
         preferred_rows_below = min(4, MAX_RESULTS)
         min_search_y = padding + gap + preferred_rows_below * row_height
         search_y = min(max(min_search_y, self._search_y), region.height - padding - search_height)
+        field_x = x + padding
+        field_right = field_x + search_field_width
+        if self._assistant:
+            search_field_width -= _scaled(ai_console.SWITCH_SPACE, scale)
+        self._search_field_rect = (field_x, search_y, search_field_width, search_height)
+        if self._assistant and self._assistant.enabled:
+            self._assistant.draw(self, context, x, width, scale, left_bound, right_bound)
+            return
         more_height = _scaled(12, scale)
         max_rows_below = max(1, int((search_y - gap - padding - more_height) // row_height))
         visible_limit = min(MAX_RESULTS, max_rows_below)
@@ -5707,11 +5780,8 @@ class ENS_AddNodeByEnglishSearch(Operator):
         self._search_height = search_height
         self._row_height = row_height
         resize_handle_width = max(_scaled(6, scale), 8)
-        field_x = x + padding
-        field_right = field_x + search_field_width
         handle_width = max(1, _scaled(1, scale))
         handle_x = field_right + (x + width - field_right - handle_width) / 2
-        self._search_field_rect = (field_x, search_y, search_field_width, search_height)
         self._resize_handle_rect = (handle_x - resize_handle_width / 2, search_y, resize_handle_width + _scaled(4, scale), search_height)
 
         _draw_rounded_panel(x, y, width, height, radius, PANEL_BACKGROUND)
@@ -5722,22 +5792,11 @@ class ENS_AddNodeByEnglishSearch(Operator):
 
         placeholder = _ui_text("Search nodes...")
         preedit = getattr(self, "_ime_preedit", "")
-        display_query = self._query + preedit
+        display_query = (self._query + preedit).replace("\n", " ")
         query_text = display_query if display_query else placeholder
         query_color = TEXT_COLOR if display_query else SECONDARY_TEXT_COLOR
-        query_size = _scaled(13, scale)
-        search_text_y = search_y + (search_height - _scaled(13, scale)) / 2 + _scaled(1, scale)
-        input_text_y = search_text_y + 2 * _scaled(1, scale)
-        # Preserve CJK calibration independently of platform-specific Latin alignment.
-        if re.search(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]", display_query):
-            input_text_y -= _scaled(2, scale)
-            if sys.platform == "win32":
-                input_text_y += 2 * _scaled(1, scale)
-        elif sys.platform == "darwin" and display_query.isascii():
-            input_text_y -= 2 * _scaled(1, scale)
-        placeholder_text_y = search_text_y
-        _draw_text("⌕", x + padding + _scaled(10, scale), search_text_y - _scaled(1, scale), _scaled(20, scale), MUTED_TEXT_COLOR)
-        query_x = x + padding + _scaled(32, scale)
+        query_size, text_y = _input_text_metrics(display_query, search_y, search_height, scale)
+        query_x = _draw_input_icon(field_x, search_y, search_height, scale)
         if self._snippet_mode:
             tag_text = _ui_text("Snippet Node")
             tag_size = _scaled(11, scale)
@@ -5762,7 +5821,6 @@ class ENS_AddNodeByEnglishSearch(Operator):
         else:
             self._clear_button_rect = (0, 0, 0, 0)
             text_max_width = search_field_width - (text_x - (x + padding)) - _scaled(6, scale)
-        text_y = input_text_y if display_query else placeholder_text_y
         _draw_text(_clip_text(query_text, text_max_width, query_size), text_x, text_y, query_size, query_color)
         caret_x = query_x + min(_text_width(display_query, query_size), text_max_width) + _scaled(2, scale)
         if getattr(self, "_ime_session", None) is not None:
@@ -6532,8 +6590,42 @@ class NODECONSOLE_OT_InstallRelease(Operator):
         return {"FINISHED"}
 
 
+_ai_credentials = {}
+
+
+def _get_ai_key(prefs):
+    return _ai_credentials.get(ai_client.destination(prefs), "")
+
+
+def _set_ai_key(prefs, key):
+    destination = ai_client.destination(prefs)
+    if key:
+        _ai_credentials[destination] = key
+    else:
+        _ai_credentials.pop(destination, None)
+
+
+def _ai_models_property(provider):
+    return StringProperty(name="Models (comma-separated)", default=ai_client.MODEL_DEFAULTS[provider],
+                          translation_context=ui_translations.CONTEXT)
+
+
 class ENS_AddonPreferences(AddonPreferences):
     bl_idname = ADDON_ID
+
+    ai_expanded: BoolProperty(name="AI", default=False, translation_context=ui_translations.CONTEXT)
+    ai_provider: EnumProperty(name="Provider", translation_context=ui_translations.CONTEXT,
+                              items=(("OPENAI", "OpenAI", ""), ("CLAUDE", "Claude", ""),
+                                     ("DEEPSEEK", "DeepSeek", ""), ("CUSTOM", "Other", "")),
+                              default="OPENAI")
+    ai_endpoint: StringProperty(name="Chat Completions URL", default="",
+                                translation_context=ui_translations.CONTEXT)
+    ai_models: _ai_models_property("OPENAI")
+    ai_claude_models: _ai_models_property("CLAUDE")
+    ai_deepseek_models: _ai_models_property("DEEPSEEK")
+    ai_custom_models: _ai_models_property("CUSTOM")
+    ai_key: StringProperty(name="API key (session only)", subtype="PASSWORD", options={"SKIP_SAVE"},
+                           get=_get_ai_key, set=_set_ai_key, translation_context=ui_translations.CONTEXT)
 
     search_language: EnumProperty(
         translation_context=ui_translations.CONTEXT,
@@ -6938,6 +7030,18 @@ class ENS_AddonPreferences(AddonPreferences):
         library_path_row.label(text=str(_snippets_path()))
         library_box.prop(self, "snippet_library_path", text=_ui_text("Snippet Library File"))
 
+        ai_box = layout.box()
+        ai_box.prop(self, "ai_expanded", icon="TRIA_DOWN" if self.ai_expanded else "TRIA_RIGHT", emboss=False)
+        if self.ai_expanded:
+            ai_box.prop(self, "ai_provider")
+            if self.ai_provider == "CUSTOM":
+                ai_box.prop(self, "ai_endpoint")
+            ai_box.prop(self, ai_client.MODEL_FIELDS[self.ai_provider])
+            key_row = ai_box.row()
+            key_row.enabled = self.ai_provider != "CUSTOM" or bool(self.ai_endpoint.strip())
+            key_row.prop(self, "ai_key")
+            ai_box.label(text=_ui_text("Send shares your prompt and referenced node data with this endpoint."), icon="INFO")
+
 
 classes = (
     ENS_AddNodeByEnglishSearch,
@@ -7224,6 +7328,8 @@ def register():
 
 def unregister():
     global BACKGROUND_ASSET_INDEX, KEYMAP_REFRESH_PENDING, ACTIVE_SNIPPET_DIALOG, IME_UNINSTALL
+    ai_console._conversations.clear()
+    _ai_credentials.clear()
     addon_reloader.cancel()
     _stop_addon_update()
     if IME_UNINSTALL is not None:

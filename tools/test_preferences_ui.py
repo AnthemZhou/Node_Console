@@ -221,7 +221,8 @@ def main():
                 context = SimpleNamespace(region=SimpleNamespace(width=width),
                     preferences=SimpleNamespace(system=SimpleNamespace(ui_scale=1.0)))
                 for expanded, saved in ((False, [sample]), (True, []), (True, [sample])):
-                    prefs = SimpleNamespace(layout=Layout(), snippet_nodes_expanded=expanded)
+                    prefs = SimpleNamespace(layout=Layout(), snippet_nodes_expanded=expanded,
+                                            ai_expanded=False)
                     snippets.reset_mock()
                     snippets.return_value = {'snippets': saved}
                     nc.ENS_AddonPreferences.draw(prefs, context)
@@ -229,7 +230,10 @@ def main():
                         snippets.assert_called_once_with()
                     else:
                         snippets.assert_not_called()
-                    snippet_box, library_box = prefs.layout.children[-2:]
+                    snippet_box, library_box, ai_box = prefs.layout.children[-3:]
+                    assert ai_box.kind == 'box' and len(ai_box.children) == 1
+                    assert ai_box.children[0].props['name'] == 'ai_expanded'
+                    assert ai_box.children[0].props['icon'] == 'TRIA_RIGHT'
                     labels = lambda box: [x.props['text'] for x in box.walk() if x.kind == 'label']
                     assert snippet_box.kind == library_box.kind == 'box'
                     assert labels(snippet_box)[0] == nc._ui_text('Snippet Nodes')
@@ -276,6 +280,20 @@ def main():
                     assert all(x.kind in {'row', 'split'} for x in settings_box.children[:social_index])
                     assert settings_box.children[social_index + 1].kind == 'separator'
                     assert settings_box.children[social_index + 1].props['type'] == 'LINE'
+                    cases += 1
+                for provider, field in nc.ai_client.MODEL_FIELDS.items():
+                    prefs = SimpleNamespace(layout=Layout(), snippet_nodes_expanded=False,
+                                            ai_expanded=True, ai_provider=provider, ai_endpoint='')
+                    nc.ENS_AddonPreferences.draw(prefs, context)
+                    ai_box = prefs.layout.children[-1]
+                    props = [x for x in ai_box.walk() if x.kind == 'prop']
+                    expected = ['ai_expanded', 'ai_provider']
+                    if provider == 'CUSTOM':
+                        expected.append('ai_endpoint')
+                    assert [x.props['name'] for x in props] == expected + [field, 'ai_key']
+                    assert props[0].props['icon'] == 'TRIA_DOWN'
+                    assert props[-1].parent.enabled == (provider != 'CUSTOM')
+                    assert labels(ai_box) == [nc._ui_text('Send shares your prompt and referenced node data with this endpoint.')]
                     cases += 1
     for language, locale, translate, expected_language in (
             ('DEFAULT', 'ja_JP', True, 'ja'), ('DEFAULT', 'zh_HANS', True, 'zh'),

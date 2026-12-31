@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_FILES = ('__init__.py', 'addon_updater.py', 'addon_reloader.py', 'json_store.py',
+                 'ai_client.py', 'ai_graph.py', 'ai_preview.py', 'ai_console.py',
                  'node_registry.py', 'native_search.py', 'pinyin_search.py', 'node_menu_search.py', 'search_language.py',
                  'ui_translations.py', 'node_search_aliases.json', 'node_console_builtin_cache.json',
                  'ime_input/__init__.py', 'ime_input/adapter.py', 'ime_input/session.py',

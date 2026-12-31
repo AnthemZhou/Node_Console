@@ -71,6 +71,9 @@ def install(nc, library, log, session_factory=None):
             log("ime_commit", query=self._query)
         if previous_query != self._query or previous != self._ime_preedit:
             log("ime_preedit", text=self._ime_preedit)
+            assistant = getattr(self, "_assistant", None)
+            if assistant and assistant.enabled:
+                assistant._animate(context)
             self._tag_owner_redraw(context)
         return outcome
 
@@ -109,7 +112,8 @@ def install(nc, library, log, session_factory=None):
             # Blender RNA events have no timer identity. Drain every tick, but keep
             # idle redraws at the original rate and animate only while dragging.
             now = time.monotonic()
-            interval = 1 / 60 if getattr(self, "_shortcut_animation_timer", None) else 0.2
+            animating = getattr(self, "_shortcut_animation_timer", None) or getattr(getattr(self, "_assistant", None), "timer", None)
+            interval = 1 / 60 if animating else 0.2
             if now < self._ime_next_tick and interval == self._ime_tick_interval:
                 return {"RUNNING_MODAL"}
             self._ime_tick_interval = interval

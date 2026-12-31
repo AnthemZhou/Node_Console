@@ -95,6 +95,21 @@ def tick():
             capture = 'preferences-collapsed.png'
         elif step == 8:
             assert 'preferences-collapsed.png' in captured
+            prefs.ai_expanded = True
+            prefs.ai_provider = 'CLAUDE'
+        elif step == 9:
+            bpy.ops.view2d.scroll_down(page=True)
+        elif step == 10:
+            capture = 'preferences-ai.png'
+        elif step == 11:
+            assert 'preferences-ai.png' in captured
+            prefs.ai_provider = 'CUSTOM'
+        elif step == 12:
+            bpy.ops.view2d.scroll_down(page=True)
+        elif step == 13:
+            capture = 'preferences-ai-custom.png'
+        elif step == 14:
+            assert 'preferences-ai-custom.png' in captured
             bpy.types.SpacePreferences.draw_handler_remove(handler, 'WINDOW')
             addon_utils.disable('Node_Console', default_set=True)
             print('PREFERENCES_PREVIEW_OK', bpy.app.version_string, sorted(captured), flush=True)

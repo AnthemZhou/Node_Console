@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.0
+
+<!-- node-console-summary: {"zh":"AI 对话与节点预览","en":"AI chat and node previews","ja":"AI チャットとノードプレビュー","ko":"AI 채팅 및 노드 미리보기","ru":"Чат с ИИ и предпросмотр узлов","es":"Chat con IA y vista previa de nodos"} -->
+
+### 中文
+
+- 新增可选的 AI 助手。按 `Shift + A`，点击 **AI** 即可保留输入并切换模式。可提问、解释所选节点，或请求新增节点和连线。拖动放大镜可移动对话框。
+- 先在 Blender 原生节点树的临时副本中预览，点击「应用」或在输入为空时按回车才写入原树。Esc 取消预览，应用后可撤销。
+- 对话区和输入框字号统一，增大问答间距，收窄右侧留白。对话区随内容向上展开，上方还有历史时显示渐隐。支持滚轮、触控板和拖动滚动条，阅读旧消息时收到回复不再跳到底部。
+- 在偏好设置 → Node Console → AI 选择 OpenAI、Claude、DeepSeek 或自定义兼容接口。普通搜索、切换模式和浏览历史不会请求模型。仅主动发送时提交提示词、最近最多三轮对话、节点类型及引用的选区数据；可取消选区引用。插件输入的密钥仅保留在本次会话中。
+
+### English
+
+- Open `Shift + A` and click **AI** to keep your draft and switch to the optional assistant. Ask about selected nodes or propose nodes and links. Drag the magnifier to move the panel.
+- Preview changes in a temporary native Blender graph. Click Apply or press Enter with an empty prompt to commit. Esc cancels the preview; applied changes support Undo.
+- Chat now matches the input font size, separates turns and uses more of the panel width and height. A subtle fade indicates older messages. Scroll by wheel, trackpad or scrollbar without losing your place when a reply arrives.
+- Choose OpenAI, Claude, DeepSeek or a compatible endpoint in Preferences → Node Console → AI. Searching, switching modes and scrolling send no model requests. Only sending a prompt shares it with up to three previous turns, node types and optional selection data. Keys entered in the add-on stay in memory for this session.
+
 ## 1.6.2
 
 <!-- node-console-summary: {"zh":"搜索与资产缓存性能优化","en":"Faster search and asset caching"} -->
